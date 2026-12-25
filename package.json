@@ -13,6 +13,7 @@
   "dependencies": {
     "@fontsource/cinzel": "^5.2.6",
     "@fontsource/nunito": "^5.2.6",
+    "@vercel/analytics": "^2.0.1",
     "three": "0.180.0"
   },
   "devDependencies": {

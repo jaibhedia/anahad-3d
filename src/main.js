@@ -1,3 +1,4 @@
+import {inject} from '@vercel/analytics'
 import {bindSound,cue,hold,listen,playMusic,setTension,silence} from './audio.js'
 import './style.css'
 import {loadCast} from './characters.js'
@@ -7,6 +8,8 @@ import {distance,rift,sites,treasures} from './journey.js'
 import {loadGame,saveGame,settings} from './settings.js'
 import {buildUI} from './interface.js'
 import {buildCinema} from './cinema.js'
+
+if(import.meta.env.PROD && location.protocol!=='file:') inject()
 
 const canvas=document.querySelector('#world')
 const loading=document.querySelector('#loading')
