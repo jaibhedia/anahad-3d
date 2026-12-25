@@ -35,6 +35,20 @@ export const sites = [
   },
 ]
 export const arena = {x:0,z:-132,name:'Sun Temple'}
+// The gate that opens when the King falls, and the lesson that wakes the Sun Blade.
+export const rift = {
+  x: 0, z: -141.2, name: 'Eclipse Gate', title: 'The shadow on the sun',
+  subject: 'Indian astronomy • Aryabhata', symbol: 'eclipse', power: 'Sun Blade',
+  effect: 'Every sword swing now throws a wave of sunlight.',
+  story: 'Around the year 499, the astronomer Aryabhata wrote that eclipses are shadows, not monsters. When the Moon passes between the Sun and the Earth, its shadow falls on us and the day turns dark.',
+  question: 'What makes a solar eclipse?',
+  answers: ['The Sun goes out', 'The Moon blocks the Sun', 'A demon eats the Sun'], correct: 1,
+  hint: 'Something passes between the Sun and the Earth. What moves around our planet?',
+  fact: 'The Sun never goes out. The Moon’s shadow soon moves on, and the light returns.',
+  source: 'https://mathshistory.st-andrews.ac.uk/Biographies/Aryabhata_I/',
+}
+// An island in the dark, far beyond the valley.
+export const realm = {x:0,z:-420,name:'The Eclipse',r:15.5}
 export const clamp = (x,lo,hi) => Math.max(lo,Math.min(x,hi))
 export const distance = (a,b) => Math.hypot(a.x-b.x, a.z-b.z)
 const bends = [[0,0],[24,3],[40,-5],[58,-10],[74,0],[94,9],[110,5],[128,0]]
@@ -46,6 +60,7 @@ export function pathX(z) {
   return 0
 }
 export function ground(x,z) {
+  if (z<-300) return 0
   const edge = clamp((Math.abs(x-pathX(z))-3)/9,0,1)
   const elevation = .46*Math.sin(-z*.12) + .55*Math.sin(-z*.044)
   const meadow = edge*edge*(1.2+.82*Math.sin(x*.37+z*.26)+.58*Math.cos(z*.38-x*.24))

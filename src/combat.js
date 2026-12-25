@@ -3,6 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {glow,group,rand,part,fuse,gem,box,PI,TAU} from './art.js'
 import {ground,clamp} from './journey.js'
 import {HERO} from './battle.js'
+import {settings} from './settings.js'
 
 // Effects blend part additive, part solid. Pure additive light vanishes on a sunlit path.
 const blend={transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}
@@ -45,7 +46,7 @@ export class SwordTrail {
     this.material=shader(`
       uniform float power,hot,time;varying vec2 vUv;
       void main(){
-        float age=vUv.x,r=vUv.y;
+        float age=clamp(vUv.x,0.,1.),r=clamp(vUv.y,0.,1.);
         float grain=noise(vec2(age*3.+time*2.,r*24.))*.7+noise(vec2(age*9.,r*60.))*.3;
         float body=pow(age,1.35)*smoothstep(.02,.55,r)*(.35+.9*grain);
         float rim=smoothstep(.84,.95,r)*(1.-smoothstep(.97,1.,r))*pow(age,.6);
@@ -148,7 +149,7 @@ class Sparks {
 }
 
 // ------------------------------------------------------------------ marks that hug the ground
-const DECAL={ring:0,circle:1,fan:2,lane:3,gate:4,scorch:5,sun:6,leaf:7}
+const DECAL={ripple:8,ring:0,circle:1,fan:2,lane:3,gate:4,scorch:5,sun:6,leaf:7}
 const decalShader=()=>shader(`
   uniform float k,mode,time,seed,aspect,alpha;uniform vec3 color;varying vec2 vUv;
   void main(){
@@ -179,6 +180,8 @@ const decalShader=()=>shader(`
       float spoke=smoothstep(.10,.03,abs(fract(turn*12./6.2831853+.5)-.5)*rr*.52)*step(.3,rr)*step(rr,.80);
       float rays=step(.88,rr)*step(rr,.88+.12*abs(fract(turn*24./6.2831853)*2.-1.));
       v=spoke*.75+rays+smoothstep(.03,.012,abs(rr-.84))+smoothstep(.03,.012,abs(rr-.30))+smoothstep(.02,.008,abs(rr-.76))*.6+smoothstep(.95,0.,rr)*.16;v*=1.-smoothstep(.6,1.,k);w=v*.35;
+    }else if(mode>7.5){ // a travelling ripple
+      float d=r-k;v=smoothstep(.030,.0,abs(d))+smoothstep(.14,0.,-d)*step(d,0.)*(.45+.5*ragged);v*=step(r,.98);w=smoothstep(.012,0.,abs(d))*.9;
     }else{ // healing lotus
       float e=1.-pow(1.-min(1.,k*2.6),3.),rr=r/max(.02,e);
       float petal=.60+.32*abs(cos(a*4.+time*.35)),inner=.34+.2*abs(cos(a*4.+.785-time*.35));
@@ -240,7 +243,7 @@ export function createEffects(scene,reduced) {
   function flash(p,color,power,y=1.2) {
     light.position.set(p.x,ground(p.x,p.z)+y,p.z);light.color.setHex(color);light.intensity=Math.max(light.intensity,power*(reduced?.4:1))
   }
-  const shake=v=>{if(!reduced) trauma=Math.min(1,Math.max(trauma,v))}
+  const shake=v=>{if(!reduced) trauma=Math.min(1,Math.max(trauma,v*settings.shake))}
   function decal(mode,p,size,seconds,color,{alpha=1,delay=0,rise}={}) {
     timed('decal',()=>new Decal(scene),seconds,(d,k)=>{
       if(!d.mesh.visible) {d.place(mode,p.x,p.z,size,size,0,color,rise);d.u.seed.value=rand(0,40);d.u.alpha.value=alpha}
@@ -269,7 +272,7 @@ export function createEffects(scene,reduced) {
       m.scale.setScalar(size*(.25+.75*(1-(1-k)**3)));u.k.value=k;u.time.value=clock*1.5
     },delay)
   }
-  const boltShader=()=>shader('uniform float k;uniform vec3 color;varying vec2 vUv;void main(){float d=abs(vUv.y*2.-1.),core=smoothstep(.34,.12,d),halo=pow(1.-d,2.2);float a=(1.-k)*(.75+.25*sin(k*70.));gl_FragColor=vec4((color*halo+vec3(1.)*core)*a,(core*.7+halo*.35)*a);}',{k:0,color:tint(0xffffff)})
+  const boltShader=()=>shader('uniform float k;uniform vec3 color;varying vec2 vUv;void main(){float d=abs(vUv.y*2.-1.),core=smoothstep(.34,.12,d),halo=pow(max(0.,1.-d),2.2);float a=(1.-k)*(.75+.25*sin(k*70.));gl_FragColor=vec4((color*halo+vec3(1.)*core)*a,(core*.7+halo*.35)*a);}',{k:0,color:tint(0xffffff)})
   function bolt(from,to,color,width=.34,seconds=.26,delay=0,wild=.5) {
     const N=18
     timed('bolt',()=>{const m=new T.Mesh(new T.PlaneGeometry(1,1,N,1),boltShader());m.frustumCulled=false;m.renderOrder=10;scene.add(m);return m},seconds,(m,k)=>{
@@ -300,8 +303,15 @@ export function createEffects(scene,reduced) {
   }
 
   // -------------------------------------------------- standing effects
-  const marks=Array.from({length:7},()=>new Decal(scene))
-  const shots=[0,1,2].map(()=>orbMesh(scene,.3,0xe8ffff,0x18b8ff,0x35d0ff)),orbs=Array.from({length:12},()=>orbMesh(scene,.27,0x3a0a5a,0xff3ce0,0xc040ff))
+  const marks=Array.from({length:16},()=>new Decal(scene)),ripples=[0,1,2].map(()=>new Decal(scene,2))
+  const shots=[0,1,2].map(()=>orbMesh(scene,.3,0xe8ffff,0x18b8ff,0x35d0ff)),orbs=Array.from({length:46},()=>orbMesh(scene,.27,0x3a0a5a,0xff3ce0,0xc040ff))
+  // Waves of light from the Sun Blade, and stars that fall on the island.
+  const crescents=Array.from({length:4},()=>{
+    const geo=new T.RingGeometry(.55,1.45,28,1,-1.15,2.3);geo.rotateZ(PI/2);geo.rotateX(-PI/2)
+    const m=new T.Mesh(geo,shader('uniform float k,time;varying vec3 vP;varying vec2 vUv;void main(){float r=length(vP.xz),e=smoothstep(.55,1.35,r)*smoothstep(1.45,1.38,r),tip=smoothstep(.0,.55,-vP.z);float a=e*tip*(1.-k*k);gl_FragColor=vec4((mix(vec3(1.,.42,.08),vec3(1.,.92,.55),e)*1.3+vec3(1.)*smoothstep(1.24,1.4,r)*tip)*a,a*.6);}',{k:0,time:0},'varying vec3 vP;varying vec2 vUv;void main(){vP=position;vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'))
+    m.renderOrder=8;m.visible=false;m.frustumCulled=false;scene.add(m);return m
+  })
+  const stars=Array.from({length:10},()=>orbMesh(scene,.55,0xfff0c0,0xff6a1a,0xff8a30))
   const gather=orbMesh(scene,.3,0xf0ffff,0x20c0ff,0x40d8ff)
   const beamRoot=group(scene);beamRoot.visible=false
   const beamMat=(core)=>shader(`uniform float time,power;varying vec2 vUv;
@@ -311,6 +321,11 @@ export function createEffects(scene,reduced) {
   const beamParts=[[.17,true],[.40,false],[.62,false]].map(([r,core],i)=>{
     const m=new T.Mesh(new T.CylinderGeometry(r,r*.72,1,20,1,true),beamMat(core));m.geometry.translate(0,.5,0);m.rotation.x=-PI/2;m.renderOrder=7+(core?1:0);if(i===2) m.material.uniforms.power.value=.45;beamRoot.add(m);return m
   })
+  const rayRoot=group(scene);rayRoot.visible=false
+  const rayMat=core=>shader(`uniform float time,power;varying vec2 vUv;void main(){float n=fbm(vec2(vUv.x*9.,vUv.y*11.+time*8.)),s=.5+.5*sin(vUv.x*12.566-vUv.y*30.-time*30.);float a=power*${core?'(.9+n*.2)':'(n*.75+s*.25)'};
+    vec3 c=${core?'mix(vec3(1.,.80,.42),vec3(1.),.4+n*.5)':'mix(vec3(.55,.08,.85),vec3(1.,.42,.10),n+s*.4)'};gl_FragColor=vec4(c*a*1.25,a*${core?'.9':'.55'});}`,{time:0,power:1})
+  const rayParts=[[.36,true],[.85,false],[1.3,false]].map(([r,core],i)=>{const m=new T.Mesh(new T.CylinderGeometry(r,r*.6,1,22,1,true),rayMat(core));m.geometry.translate(0,.5,0);m.rotation.x=-PI/2;m.renderOrder=7+(core?1:0);if(i===2) m.material.uniforms.power.value=.4;rayRoot.add(m);return m})
+  const rayEye=glow(rayRoot,0,0,-.1,0xffb050,6)
   const muzzle=glow(beamRoot,0,0,-.05,0x7ae8ff,2.6),blade=glow(scene,0,0,0,0xffd54a,1,.0),bladeLine=[0,1,2].map(()=>glow(scene,0,0,0,0xffb020,.8,0))
   // Four stone wheels, after the chariot at Hampi, orbit while the shield holds.
   const wheels=group(scene);wheels.visible=false
@@ -412,6 +427,22 @@ export function createEffects(scene,reduced) {
     pickup(p,color) {star(at(p,1),1,color,.2);sparks.burst(at(p,.9),n(14),{speed:[1.5,5],colors:[color,0xffffff],gravity:-2,drag:3})},
     burst(p,color,count=20,power=3) {sparks.burst(at(p,1),n(count),{speed:[1.5,power*2.6],life:[.4,1],size:[.06,.13],colors:[color,0xffffff,color],gravity:5})},
     wave(p,color,r) {decal('ring',p,r,.6,color)},
+    ripple(p) {dust(p,10);flash(p,0xff9a40,60,1.5)},
+    rain(e) {star(at(e,5.4),3.6,0xffc060,.4);sparks.burst(at(e,5),n(30),{dir:[0,1.4,0],spread:.5,speed:[6,16],colors:[0xffc040,0xff6a1a],gravity:-1})},
+    meteor(p) {
+      boom(at(p,.6),2.5,0xffe0a0,0xff5a1a,.42);decal('ring',p,3.5,.4,0xffa040);decal('scorch',p,2,1.6,0xff6a1a)
+      sparks.burst(at(p,.3),n(26),{dir:[0,1,0],speed:[4,13],colors:[0xffc040,0xff6a1a,0xffffff]});flash(p,0xff8a30,55);shake(.3)
+    },
+    ray(e) {star(at(e,4.6),4.5,0xffc060,.4);shake(.55)},
+    volley(e) {decal('ring',e,7,.5,0xff5ae8);star(at(e,3.6),2.6,0xff8ae0,.3)},
+    enrage(e) {for(const [r,d] of [[15,0],[11,.12],[7,.24]]) decal('ring',e,r,.9,0xff3a2a,{delay:d});boom(at(e,3),6,0xff8a40,0xff1a2a,.8);sky(e,0xff5a3a,0,.8);sparks.burst(at(e,3),n(120),{speed:[6,20],life:[.5,1.3],size:[.06,.18],colors:[0xff5a2a,0xffc040,0xb44dff],gravity:0,drag:1.6});flash(e,0xff4020,170,4);shake(1);kick=1},
+    // The end of the Eclipse: light bursts out of every crack before it shatters.
+    shatter(e) {
+      for(let i=0;i<9;i++) {star(at({x:e.x+rand(-1.6,1.6),z:e.z+rand(-.8,.8)},rand(1.6,5.6)),rand(1.4,3.2),i%2?0xfff0b0:0xffa030,.3,i*.17);if(i%2) boom(at({x:e.x+rand(-1.4,1.4),z:e.z+.6},rand(2,5)),1.7,0xfff0c0,0xff8a20,.4,i*.17)}
+      boom(at(e,3.4),8,0xffffff,0xffb030,1,1.6);decal('sun',e,14,2.4,0xffc040,{delay:1.55});decal('ring',e,15,1,0xfff0b0,{delay:1.6});for(let i=0;i<5;i++) sky({x:e.x+rand(-3,3),z:e.z+rand(-3,3)},0xffd060,.2+i*.28,.5)
+      sparks.burst(at(e,3),n(200),{speed:[4,22],life:[.8,2.2],size:[.06,.2],colors:[0xffe080,0xffffff,0xff8a1a],gravity:1,drag:1.1,radius:1.2});flash(e,0xffd070,220,4);shake(1);kick=1
+    },
+    gateRise(p) {dust(p,26);sparks.burst(at(p,.3),n(40),{dir:[0,1,0],spread:.8,speed:[2,9],colors:[0xd9b48a,0x9a5aff,0xffc040],life:[.4,1.1]});shake(.6)},
     thunder(p) {sky(p,0xb070ff,0,.7);decal('ring',p,6,.5,0xb070ff);flash(p,0xb070ff,80,3);shake(.5)},
 
     animate(g,hero,dt,real,t,camera,shot) {
@@ -430,12 +461,23 @@ export function createEffects(scene,reduced) {
       let m=0
       if(!quiet) for(const e of g.enemies) {
         if(!e.mark||e.hp<=0||m>=marks.length) continue
+        if(e.mark.firing) continue
         const d=marks[m++],k=e.mark,color=e.boss?0xff2a3a:e.type==='imp'?0xff7a3a:0xff3a24
         if(k.shape==='lane') d.place('lane',k.x,k.z,k.width/2,k.length,k.angle,color,.13)
         else d.place(k.shape,k.x,k.z,k.r/.95,k.r/.95,k.angle||0,color,.13)
         d.u.k.value=k.k;d.u.time.value=t;d.u.alpha.value=(e.type==='imp'?.55:.9)*Math.min(1,k.k*5)
       }
+      if(!quiet) for(const s of g.meteors) {
+        if(m>=marks.length||s.t<0) continue
+        const d=marks[m++];d.place('circle',s.x,s.z,s.r/.95,s.r/.95,0,0xff5a24,.13);d.u.k.value=clamp(s.t/s.time,0,1);d.u.time.value=t;d.u.alpha.value=Math.min(1,s.t*6)
+      }
       for(;m<marks.length;m++) marks[m].mesh.visible=false
+      ripples.forEach((d,i)=>{
+        const r=quiet?null:g.rings[i];d.mesh.visible=!!r&&r.r>0
+        if(!d.mesh.visible) return
+        d.place('ripple',r.x,r.z,21,21,0,0xffa040,.2);d.u.k.value=r.r/21;d.u.time.value=t;d.u.alpha.value=Math.min(1,(21-r.r)/6)
+        if(dt>0) for(let j=0;j<n(4);j++) {const a=rand(0,TAU);sparks.one(r.x+Math.cos(a)*r.r,.3,r.z+Math.sin(a)*r.r,Math.cos(a)*3,rand(2,5),Math.sin(a)*3,{color:j%2?0xffc060:0xff7a2a,size:.09,life:.4,gravity:8})}
+      })
       const place=(list,pool,fn)=>pool.forEach((o,i)=>{const s=quiet?null:list[i];o.visible=!!s;if(s) fn(o,s)})
       place(g.shots,shots,(o,s)=>{
         o.position.copy(at(s,1.42));o.ball.material.uniforms.time.value=t*1.6;o.ball.scale.set(1,1,1.5);o.rotation.y=s.angle;o.halo.scale.setScalar(2+.3*Math.sin(t*50))
@@ -445,6 +487,25 @@ export function createEffects(scene,reduced) {
         o.position.copy(at(s,1.25+.08*Math.sin(t*9+s.t)));const u=o.ball.material.uniforms;u.time.value=t+s.from;u.rim.value=tint(s.friendly?0x35e8ff:0xff3ce0);o.halo.material.color.setHex(s.friendly?0x35e8ff:0xc040ff);o.halo.scale.setScalar(1.7+.25*Math.sin(t*14))
         if(dt>0) sparks.one(o.position.x,o.position.y,o.position.z,rand(-.5,.5),rand(-.2,.8),rand(-.5,.5),{color:s.friendly?0x35e8ff:0xb44dff,size:rand(.1,.2),life:.4,gravity:0,soft:1})
       })
+      place(g.waves,crescents,(o,w)=>{
+        o.position.copy(at(w,1.15));o.rotation.y=w.angle;o.scale.setScalar(w.wide);o.material.uniforms.k.value=clamp(1-w.range/9.5,0,1)
+        if(dt>0) for(let i=0;i<n(3);i++) {const a=rand(-1,1);sparks.one(o.position.x+Math.cos(w.angle)*a*w.wide,o.position.y,o.position.z-Math.sin(w.angle)*a*w.wide,Math.sin(w.angle)*2,rand(-.5,1.5),Math.cos(w.angle)*2,{color:i%2?0xffd060:0xff9a2a,size:.07,life:.3,gravity:0,stretch:.1})}
+      })
+      place(g.meteors.filter(s=>s.t>s.time-.5),stars,(o,s)=>{
+        const k=(s.time-s.t)/.5;o.position.set(s.x+k*5,ground(s.x,s.z)+k*17+.4,s.z-k*4);o.ball.material.uniforms.time.value=t*2;o.halo.scale.setScalar(4.4)
+        if(dt>0) for(let i=0;i<n(4);i++) sparks.one(o.position.x,o.position.y,o.position.z,rand(4,9)*.8,rand(8,17),rand(-7,-2)*.8,{color:i%2?0xffc040:0xff5a1a,size:rand(.12,.3),life:.4,gravity:0,soft:i%2})
+      })
+      const caster=quiet?null:g.enemies.find(e=>e.move==='ray'&&e.mark?.firing&&e.hp>0)
+      rayRoot.visible=!!caster
+      if(caster) {
+        const from=caster.eye||at(caster,4.7),reach=17,y=ground(caster.x,caster.z)+.6,to=new T.Vector3(caster.x-Math.sin(caster.angle)*reach,y,caster.z-Math.cos(caster.angle)*reach),l=from.distanceTo(to)*1.9
+        rayRoot.position.copy(from);rayRoot.lookAt(from.clone().multiplyScalar(2).sub(to))
+        // The beam dives to chest height near Veer, then runs level along the marked lane.
+        const grow=clamp((caster.t-1)*7,0,1)*clamp((2.5-caster.t)*8,0,1);rayParts.forEach((p,i)=>{p.scale.set(grow*(1+.1*Math.sin(t*55+i)),l,grow*(1+.1*Math.sin(t*55+i)));p.material.uniforms.time.value=t*(1+i*.2)});rayEye.scale.setScalar(5+Math.sin(t*50))
+        const along=clamp((h.x-caster.x)*-Math.sin(caster.angle)+(h.z-caster.z)*-Math.cos(caster.angle),4,16)
+        if(dt>0) for(let i=0;i<3;i++) {const d=rand(3,25),p={x:caster.x-Math.sin(caster.angle)*d,z:caster.z-Math.cos(caster.angle)*d};sparks.burst(at(p,.2),n(2),{dir:[0,1.2,0],spread:.6,speed:[3,9],colors:[0xffa030,0xff4ae0],life:[.2,.5]})}
+        flash({x:caster.x-Math.sin(caster.angle)*along,z:caster.z-Math.cos(caster.angle)*along},0xff8a40,45,2);shake(.28)
+      }
       // Power gathering in, then pouring out of, the open hand.
       const palm=hero.palm,act=h.act,winding=!quiet&&(h.beam&&!h.beam.on||act?.name==='blast'&&!act.fired)
       gather.visible=winding
@@ -468,9 +529,9 @@ export function createEffects(scene,reduced) {
         flash({x:palm.x-Math.sin(h.angle)*2,z:palm.z-Math.cos(h.angle)*2},0x40c8ff,30,1.5);shake(.2)
       }
       // The raised sword drinks lightning while a charge builds.
-      const charge=quiet?0:Math.min(1,h.charge/.95),burning=!quiet&&h.blaze>0
+      const charge=quiet?0:Math.min(1,h.charge/.95),burning=!quiet&&h.blaze>0,lit=!quiet&&h.radiant
       blade.material.opacity=charge?.35+.65*charge:0;blade.position.copy(hero.bladeB);blade.scale.setScalar(.6+2.1*charge+(charge>=1?.5*Math.sin(t*40):0))
-      bladeLine.forEach((s,i)=>{s.position.copy(hero.bladeA).lerp(hero.bladeB,(i+1)/3.4);s.material.opacity=charge?charge*.7:burning?.55:0;s.scale.setScalar(.7+.35*charge+(burning?.2*Math.sin(t*21+i*2):0));s.material.color.setHex(burning&&!charge?0xff7a1a:0xffd040)})
+      bladeLine.forEach((s,i)=>{s.position.copy(hero.bladeA).lerp(hero.bladeB,(i+1)/3.4);s.material.opacity=charge?charge*.7:burning?.55:lit?.3:0;s.scale.setScalar(.7+.35*charge+(burning?.2*Math.sin(t*21+i*2):0));s.material.color.setHex(burning&&!charge?0xff7a1a:0xffd040)})
       emitGap-=dt
       if(charge&&dt>0) {
         for(let i=0;i<n(1+charge*3);i++) {const a=rand(0,TAU),r=rand(1,2.2),x=Math.cos(a)*r,z=Math.sin(a)*r,y=rand(-1.4,.6);sparks.one(hero.bladeB.x+x,hero.bladeB.y+y,hero.bladeB.z+z,-x*3.4,-y*3.4,-z*3.4,{color:i%2?0xffd23a:0xffffff,size:.05,life:.29,gravity:0,drag:0,stretch:.14})}

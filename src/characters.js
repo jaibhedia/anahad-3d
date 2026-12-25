@@ -49,7 +49,7 @@ export function makeHero(scene) {
     root.updateMatrixWorld(true)
     figure.point('palm',palm);figure.point('bladeA',bladeA);figure.point('bladeB',bladeB)
     const path=act&&paths[act.name]
-    trail.update(path,act,HERO[act?.name],h.blaze>0,t)
+    trail.update(path,act,HERO[act?.name],h.blaze>0||h.radiant,t)
     blob.visible=act?.name!=='death'
     lastGhost-=dt
     if((act?.name==='dash'||act?.name==='cut'&&act.t<.24)&&lastGhost<=0&&dt>0) {
@@ -70,6 +70,7 @@ const looks={
   brute:{rim:0xffb080,rimPower:.6,stride:1.9,bar:3},
   caster:{rim:0xc79aff,rimPower:.9,stride:0,bar:2.95},
   king:{rim:0xff8a9a,rimPower:.7,stride:2.4,bar:5},
+  grahan:{rim:0xffa040,rimPower:1.7,stride:0,bar:7},
 }
 const clipFor={roam:'idle',spawn:'spawn',hurt:'hurt',stun:'stun',dead:'death'}
 export function makeDemon(scene,type) {
@@ -94,7 +95,7 @@ export function makeDemon(scene,type) {
       if(e.state==='hurt'&&e.t<dt*1.5) key='hurt'+t
       if(e.state==='spawn') {
         const k=clamp(e.t/(m.spawn*.55),0,1)
-        sink=(1-k)*(1-k)*(type==='king'?5:type==='brute'?3:2.3)
+        sink=(1-k)*(1-k)*({king:5,brute:3,grahan:8}[type]||2.3)
       }
       figure.play(dt,base,null,key,fade)
       root.position.set(e.x,y-sink,e.z)

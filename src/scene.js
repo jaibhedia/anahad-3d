@@ -2,7 +2,10 @@ import {createEffects} from './combat.js'
 import * as T from 'three'
 import {makeHero,makeDemon} from './characters.js'
 import {buildWorld} from './world.js'
-import {ground,sites,arena,distance} from './journey.js'
+import {ground,sites,arena,realm,rift,distance} from './journey.js'
+import {createGate,createRealm} from './realm.js'
+import {createFinish} from './post.js'
+import {settings,watch} from './settings.js'
 import {living,remaining} from './battle.js'
 import {PI,basic,glow,group} from './art.js'
 
@@ -36,7 +39,8 @@ export function createScene(canvas,game) {
   const renderer=new T.WebGLRenderer({canvas,context})
   const debug=context.getExtension('WEBGL_debug_renderer_info')
   const software=debug&&/swiftshader|llvmpipe|software/i.test(context.getParameter(debug.UNMASKED_RENDERER_WEBGL))
-  let low=Boolean(software),slowFrames=0
+  const finish=createFinish(renderer)
+  let low=Boolean(software)||settings.quality==='low',slowFrames=0
   renderer.shadowMap.enabled=!low
   renderer.shadowMap.type=T.PCFShadowMap
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(52,1,.08,325)
@@ -45,12 +49,14 @@ export function createScene(canvas,game) {
   const sun=new T.DirectionalLight(0xffefc8,2.14)
   const skyLight=new T.HemisphereLight(0xe0eeff,0xffd3cf,2.04)
   scene.add(sun,sun.target,skyLight)
+  // A soft light from the camera's side keeps faces readable at dusk and in the realm.
+  const fill=new T.DirectionalLight(0xfff0e0,0);scene.add(fill,fill.target)
   sun.castShadow=true
   const shadow=sun.shadow
   shadow.mapSize.set(1024,1024)
   Object.assign(shadow.camera,{left:-25,right:25,top:25,bottom:-25,near:.5,far:102})
   shadow.normalBias=.029;shadow.bias=-.00017
-  const world=buildWorld(scene)
+  const valley=group(scene),world=buildWorld(valley),gate=createGate(scene),island=createRealm(scene)
   const wheel=sunWheel(scene)
   // Cut away foreground scenery when trees or stonework pass between Veer and the camera.
   const focusDepth={value:0}
@@ -77,7 +83,7 @@ export function createScene(canvas,game) {
     b.busy=true
     return b
   }
-  for(const [type,count] of [['imp',6],['brute',3],['caster',3],['king',1]]) Array.from({length:count},()=>body(type)).forEach(b=>b.release())
+  for(const [type,count] of [['imp',6],['brute',3],['caster',3],['king',1],['grahan',1]]) Array.from({length:count},()=>body(type)).forEach(b=>b.release())
   const projected=new T.Vector3(),lens=new T.Vector3(),pull=new T.Vector3()
   let settled=false,wide=0
   let yaw=0,pitch=0,pxRatio=1
@@ -85,11 +91,19 @@ export function createScene(canvas,game) {
     pxRatio=Math.min(window.devicePixelRatio,1.45,Math.sqrt((low?395000:1750000)/(innerWidth*innerHeight)))
     renderer.setPixelRatio(pxRatio)
     renderer.setSize(innerWidth,innerHeight,false)
+    if(!low) finish.size(renderer.domElement.width,renderer.domElement.height)
     camera.aspect=innerWidth/innerHeight
     camera.fov=camera.aspect<1?66:52
     camera.updateProjectionMatrix()
   }
   window.addEventListener('resize',resize);resize()
+  watch((key,value)=>{
+    if(key!=='quality') return
+    low=software||value==='low';slowFrames=0
+    renderer.shadowMap.enabled=!low;resize()
+    scene.traverse(o=>{if(o.isMesh) for(const m of [o.material].flat()) m.needsUpdate=true})
+  })
+  let rush=0
   function render(g,t,real,shot,simulated=real) {
     if(!low&&real>0){
       slowFrames=real>.049?slowFrames+1:Math.max(0,slowFrames-1)
@@ -110,8 +124,14 @@ export function createScene(canvas,game) {
     for(const [id,b] of cast) if(!demons.some(e=>e.id===id&&e.type===b.type)) {b.release();cast.delete(id)}
     for(const e of demons) {
       if(!cast.has(e.id)) cast.set(e.id,body(e.type))
-      cast.get(e.id).animate(e,t,dt,camera,ground(e.x,e.z)+.03)
+      const b=cast.get(e.id)
+      b.animate(e,t,dt,camera,ground(e.x,e.z)+.03)
+      if(e.type==='grahan') e.eye=b.figure.point('eye',e.eye||new T.Vector3())
     }
+    const away=shot?!!shot.realm:g.realm
+    valley.visible=!away
+    const portal=shot?shot.gate:g.portal&&!g.realm?{rise:1,open:g.portal.open?Math.min(1,g.portal.t):0}:null
+    gate.update(portal?.rise||0,portal?.open||0,t)
     camera.rotation.order='YXZ'
     let fov=shot?.fov??(camera.aspect<1?66:52)
     if(shot) {
@@ -131,14 +151,14 @@ export function createScene(canvas,game) {
       wide+=((g.battle?1.5:Math.min(1,near.length/3))-wide)*(1-Math.exp(-real*2.5))
       const extra=g.battle?.36:near.length?.225:0
       pitch+=(extra-pitch)*(1-Math.exp(-real*3.5))
-      const dist=(camera.aspect<1?7.9:9.4)+wide*1.25
+      const dist=(camera.aspect<1?7.9:9.4)+wide*1.25+(g.realm?1.9:0)
       const zOffset=dist+Math.sin(pitch)*2
-      camera.position.set(lens.x+Math.sin(yaw)*zOffset,lens.y+4.05+pitch*12+wide*.35,lens.z+Math.cos(yaw)*zOffset)
-      camera.rotation.set(-.194-pitch*.93,yaw,0)
+      camera.position.set(lens.x+Math.sin(yaw)*zOffset,lens.y+4.05+pitch*12+wide*.35-(g.realm?.5:0),lens.z+Math.cos(yaw)*zOffset)
+      camera.rotation.set(-.194-pitch*.93+(g.realm?.155:0),yaw,0)
       focusDepth.value=Math.hypot(zOffset,camera.position.y-py-1.27)
     }
     const kick=fx.animate(g,player,dt,real,t,camera,shot)
-    if(!reduced&&!shot) fov+=kick*5
+    if(!reduced) fov+=kick*(shot?3:5)*settings.shake
     if(Math.abs(camera.fov-fov)>.01) {
       camera.fov=fov
       camera.updateProjectionMatrix()
@@ -149,17 +169,32 @@ export function createScene(canvas,game) {
       wheel.scale.setScalar(shot.radiance)
       wheel.rotation.z=t*.17
     }
-    const dusk=shot?.dusk||0
-    skyLight.intensity=2.04-dusk*.9
-    sun.intensity=2.14-dusk*1.15
-    sun.color.setHex(dusk?0xffbaa0:0xffefc8)
-    scene.fog.color.setHex(dusk?0x935890:0xffe5c4)
+    const dusk=shot?.dusk||0,dawn=shot?.dawn||0
+    const fury=island.update(away,t,real,(shot?shot.fury:g.boss.phase>1)&&!dawn,dawn,camera)||0
+    if(away) {
+      // Moonless violet from above and a hot rim from the hidden sun.
+      skyLight.color.setHex(0xa48cff);skyLight.groundColor.setHex(0x6a3a7a);skyLight.intensity=1.5+dawn*.9
+      sun.intensity=2+dawn*.8;sun.color.setHex(dawn>.4?0xffe0a0:fury>.5?0xff9a80:0xffc89a)
+      scene.fog.color.setHex(dawn>.4?0xc07a50:0x1c0f38);scene.fog.density=.0085
+    } else {
+      skyLight.color.setHex(0xe0eeff);skyLight.groundColor.setHex(0xffd3cf);skyLight.intensity=2.04-dusk*.9
+      sun.intensity=2.14-dusk*1.15;sun.color.setHex(dusk?0xffbaa0:0xffefc8)
+      scene.fog.color.setHex(dusk?0x935890:0xffe5c4);scene.fog.density=.0138
+    }
     const target=sun.target.position
     target.set(Math.round(focus.x),0,Math.round(focus.z)-8)
-    sun.position.copy(target).add(new T.Vector3(-30,48,18))
+    sun.position.copy(target).add(away?new T.Vector3(-14,46,-26):new T.Vector3(-30,48,18))
+    fill.intensity=shot?.fill??(away?shot?1.75:1.5:0);fill.color.setHex(away?0xd8c8ff:0xffe2c4)
+    fill.target.position.set(focus.x,1,focus.z);fill.position.copy(camera.position).y+=4
     camera.updateMatrixWorld()
-    world.animate(shot?{...g,hero:focus}:g,t,camera,low)
-    renderer.render(scene,camera)
+    if(!away) world.animate(shot?{...g,hero:focus}:g,t,camera,low)
+    if(low) {renderer.setRenderTarget(null);renderer.render(scene,camera);return}
+    const {look,cut}=finish,h1=!shot&&g.hero.hp===1
+    rush+=((shot?.rush??Math.min(1,kick*.8+(g.hero.act?.name==='dash'?.35:0)+(g.slow>0?.3:0)))-rush)*Math.min(1,real*14)
+    look.rush.value=reduced?0:rush;look.time.value=t%10;look.glow.value=away?.95:.72+dusk*.3;cut.value=away?.78:.98
+    look.shade.value=.30+(away?.12:0)+dusk*.1+(h1?.14+.06*Math.sin(t*6):0)+(g.slow>0&&!shot?.12:0);look.warm.value=away?.35+dawn*.6:.6;look.sat.value=h1?.82:g.slow>0&&!shot?.8:1.07
+    look.fade.value=shot?.fade||0;look.veil.value.setHex(shot?.veil??0,T.LinearSRGBColorSpace)
+    finish.render(scene,camera)
   }
   function project(loc,height) {
     projected.set(loc.x,ground(loc.x,loc.z)+height,loc.z).project(camera)
@@ -169,7 +204,7 @@ export function createScene(canvas,game) {
   // Point at the shrine, unless the last demons of an ambush are out of sight.
   function marker(g) {
     const {hero:h}=g
-    let site=sites[g.completed]||arena,enemy=false
+    let site=g.portal?rift:sites[g.completed]||arena,enemy=false
     if(g.engaged&&remaining(g)) {
       const foe=living(g).sort((a,b)=>distance(a,h)-distance(b,h))[0]
       if(foe) {site=foe;enemy=true}
@@ -182,10 +217,12 @@ export function createScene(canvas,game) {
   function warm(g) {
     const p={x:0,z:-2,angle:0,r:2},e={...g.boss,id:-1}
     fx.slam(p,[e]);fx.blast(p);fx.gate(e);fx.power(2,p,[p]);fx.power(0,p,[]);fx.hit({e,damage:40,heavy:true,angle:0,source:'sword',x:0,z:-2})
+    fx.enrage(e);fx.shatter(e);fx.meteor(p);
     fx.animate(g,player,.12,.12,0,camera)
     for(const b of bodies) b.root.visible=true
     renderer.compile(scene,camera)
     render(g,0,0,{hero:g.hero,demons:[],eye:[0,3,6],look:[0,1,0]})
+    render(g,0,0,{realm:true,demons:[],eye:[realm.x,3,realm.z+9],look:[realm.x,2,realm.z],gate:{rise:1,open:1},focus:realm})
     for(const b of bodies) if(!b.busy) b.root.visible=false
     fx.clear()
   }

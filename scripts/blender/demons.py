@@ -48,7 +48,7 @@ def imp():
     tail = []; p = 'hips'; pts = [A(0,-.12,.72),A(0,-.28,.62),A(0,-.44,.58),A(0,-.60,.64),A(0,-.70,.78)]
     for i in range(4): tail.append((f'tail{i}', p, pts[i], pts[i+1])); p = f'tail{i}'
     tail += [marker('tip','handR',(.86,.06,.58)), marker('palm','handL',(-.86,.06,.58))]
-    R = Rig('Imp', J, tail, .75); F = Figure('Imp'); hd = 'head'
+    R = Rig('Imp', J, tail, .75, armed=False); F = Figure('Imp'); hd = 'head'
     SK, LO, BE = 0x8a45d8, 0x46208a, 0xc08af0
     H = Clay().add(ball((0,.03,1.46), (.25,.225,.20))).add(ball((0,.10,1.35), (.20,.17,.12)), .10)
     H.both(lambda s: ball((s*.15,.15,1.40), (.08,.07,.06)), .07).both(lambda s: cone((s*.05,.245,1.535), (s*.20,.18,1.60), .032, .024), .05)
@@ -270,3 +270,144 @@ def king():
     for i in range(9): a = (i-4)*.34; q = A(math.sin(a)*.44, .02+math.cos(a)*.30, 3.30); F.clay(Clay().add(ball(q, (.10,.09,.07))), 0xf0dcc0 if i % 2 else 0xd8c0a8, 'chest', h=.034, ratio=.5)
     print('king mace tip', gada(F, J, 1.05, .30, 2.3, True) - A(*J['wrist']))
     return R, F
+
+def grahan():
+    """The Eclipse. An obsidian titan with four arms, cracked by the sunlight it swallowed."""
+    J = dict(hips=(0,0,2.60), spine=(0,0,2.90), chest=(0,.02,3.42), neck=(0,.06,4.20), head=(0,.12,4.34), top=(0,.12,5.4),
+        shoulder=(.80,-.02,4.02), elbow=(1.40,-.12,3.52), wrist=(1.96,-.02,3.04), knuckle=(2.18,0,2.84),
+        shoulder2=(.66,-.02,3.46), elbow2=(1.16,-.12,2.98), wrist2=(1.62,-.02,2.54), knuckle2=(1.82,0,2.36),
+        hip=(.30,0,2.50), knee=(.33,.06,1.70), ankle=(.34,-.05,.95), toe=(.35,.3,.8))
+    ex = []
+    for n, x, y in (('capeA',-.55,-.34),('capeB',0,-.46),('capeC',.55,-.34)):
+        p = 'chest'
+        for i in range(4): ex.append((f'{n}{i}', p, (x*(1+.2*i),y-.14*i,3.95-.80*i), (x*(1.2+.2*i),y-.14*(i+1),3.15-.80*i))); p = f'{n}{i}'
+    ex += [marker('tip','handR',grip(J,2.6)(1.9)), marker('palm','handL',(-2.26,.05,2.76)), marker('eye','head',(0,.62,4.80))]
+    R = Rig('Grahan', J, ex, 2.4); F = Figure('Grahan'); hd = 'head'
+    OB, DK, VI, CR, HOT = 0x2a1c40, 0x120a20, 0x54307e, 0xffb42a, 0xfff0b8
+    H = Clay().add(ball((0,.12,4.76), (.36,.34,.37))).add(ball((0,.24,4.54), (.27,.24,.22)), .14).add(cone((0,.30,4.44), (0,.40,4.20), .13, .03), .1).both(lambda s: ball((s*.22,.32,4.62), (.11,.10,.07)), .08)
+    H.both(lambda s: cone((s*.05,.46,4.86), (s*.32,.32,5.02), .055, .035), .06).add(cone((0,.44,4.84), (0,.50,4.66), .035, .05), .06)
+    H.cut(ball((0,.50,4.50), (.17,.13,.035)), .03).both(lambda s: ball((s*.155,.48,4.76), (.11,.08,.065)), .06, cut=True)
+    F.clay(H, shade(DK, OB, 4.3, 5.0, VI, (0,.5,4.6), (.3,.2,.2)), hd, SATIN, h=.032, ratio=.6)
+    eyes(F, H, .150, 4.765, .092, .058, hd, tilt=.5, lift=.008, col=0xffc23a, core=0xffffff)
+    F.decal(H, [(0,5.06),(.045,4.97),(0,4.86),(-.045,4.97)], HOT, hd, .012, back=1.2, mat=GLOW)
+    F.decal(H, [(-.15,4.51),(0,4.525),(.15,4.51),(.10,4.475),(0,4.465),(-.10,4.475)], 0xff7a1a, hd, .008, back=1.2, mat=GLOW)
+    for s in (-1, 1):
+        for x in (.05,.11): fang(F, (s*x,.50-.4*x,4.525), (s*x,.53-.4*x,4.425), .026, hd)
+        # crescent horns close towards each other like the last sliver of a sun
+        horn(F, [(s*.28,.06,4.98),(s*.66,.0,5.12),(s*.92,-.02,5.56),(s*.74,.04,6.02),(s*.34,.08,6.24)], .15, hd, n=10, rings=6, col=0x2a1836, tip=0xffc040)
+        F.lock([(s*.32,.08,4.72),(s*.54,-.02,4.82),(s*.76,-.14,4.98)], .12, OB, hd, SATIN, face=A(0,1,0), flat=.3, tip=DK, taper=lambda u: np.interp(u,[0,.35,1],[.6,1,.03]))
+        F.tube(circle_v((s*.46,.02,4.60), .085, (.2,1,0)), .017, SUN, hd, closed=True)
+    n = 32; ring = lambda z, r, dz=0: [A(math.sin(tau*j/n)*r, .10+math.cos(tau*j/n)*r*.96, z + dz*(1 if j % 4 == 0 else .1)*(1.7 if j == 0 else 1)) for j in range(n)]
+    F.sheet([ring(5.02,.33),ring(5.02,.37),ring(5.13,.375),ring(5.16,.39,.30)], GOLD, hd, METAL, wrap=True)
+    for z, r in ((5.025,.378),(5.135,.385)): F.tube(ring(z, r), .018, SUN, hd, closed=True, n=6)
+    F.gem((0,.50,5.09), (.07,.09,.05), 0xff3a2a, hd, mat=GLOW, n=6)
+    # the black sun and its corona ride behind the head
+    c = A(0,-.30,5.0); disc = lambda r, y=0, k=48: [c + A(math.cos(tau*j/k)*r, y, math.sin(tau*j/k)*r) for j in range(k)]
+    F.sheet([[c+A(0,.05,0)]*48, disc(1.02,.05), disc(1.08,0), disc(1.02,-.05), [c-A(0,.05,0)]*48], 0x07040c, hd, MATTE, wrap=True)
+    F.sheet([disc(1.09,.0), disc(1.17,.03), disc(1.21,0), disc(1.17,-.03), disc(1.09,.0)], HOT, hd, GLOW, wrap=True)
+    for j in range(24):
+        a = tau*j/24; d = A(math.sin(a),0,math.cos(a)); L = [.62,.24,.40,.24][j%4]
+        F.lock([c+d*1.18, c+d*(1.2+L*.5), c+d*(1.2+L)], .085 if j%4==0 else .055, 0xffd45a, hd, GLOW, face=A(0,1,0), flat=.4, n=5, seg=3, tip=0xff7a1a, taper=lambda u: 1-u*.98)
+    B = Clay().add(ball((0,.02,3.70), (.72,.44,.56))).add(ball((0,.04,3.08), (.46,.34,.42)), .2).add(ball((0,0,2.62), (.44,.34,.26)), .16).both(lambda s: ball((s*.30,.28,3.80), (.31,.18,.22)), .1)
+    B.both(lambda s: ball((s*.76,-.02,4.02), (.27,.25,.24)), .18).both(lambda s: ball((s*.60,.0,3.46), (.24,.22,.20)), .16).add(cone((0,.02,3.98), (0,.10,4.45), .32, .21), .18)
+    F.clay(B, shade(DK, OB, 2.5, 4.0, VI, (0,.4,3.2), (.25,.3,.4)), ('hips','spine','chest','neck'), SATIN, h=.055, ratio=.6)
+    rnd = np.random.default_rng(5)  # cracks of trapped daylight
+    for p in ([(.0,3.55),(.10,3.38),(.03,3.22),(.14,3.02),(.06,2.86)],[(.0,3.55),(-.12,3.70),(-.20,3.92),(-.40,3.98)],[(.0,3.55),(.16,3.68),(.34,3.66),(.50,3.84)],[(.0,3.55),(-.14,3.42),(-.16,3.18),(-.30,3.02)],[(.34,3.66),(.40,3.50),(.52,3.44)]):
+        P = B.hit([A(x,1.4,z) for x, z in p], np.broadcast_to(A(0,-1,0), (len(p),3))) + A(0,.012,0)
+        F.tube(P, [.036,.030,.022,.012][:4], CR, ('hips','spine','chest'), GLOW, n=5, seg=2)
+    core = B.hit([A(0,1.4,3.55)], [A(0,-1,0)])[0]
+    F.tube(circle_v(core+A(0,.02,0), .17, (0,1,0)), .035, GOLD, 'chest', closed=True); F.gem(core, (.15,.15,.10), HOT, 'chest', mat=GLOW, n=12)
+    for i in range(10): a = tau*i/10; F.gem(core+A(math.sin(a)*.25,-.01,math.cos(a)*.25), (.03,.05,.025), SUN, 'chest', mat=METAL, n=4)
+    for pair, sc in (('',1.0),('2',.82)):
+        for s, S in ((-1,'L'), (1,'R')):
+            m = lambda q: A(J[q+pair][0]*s, J[q+pair][1], J[q+pair][2]); sh, el, wr = map(m, ('shoulder','elbow','wrist')); fd, ud = unit(wr-el), unit(el-sh); AR, FO, HA = 'arm'+pair+S, 'fore'+pair+S, 'hand'+pair+S
+            limbs = Clay().add(limb((*sh,.25*sc),(*mix(sh,el,.45),.225*sc),(*el,.16*sc),(*mix(el,wr,.35),.195*sc),(*wr,.12*sc)))
+            F.clay(limbs, shade(DK, OB, 2.6, 4.0), ('chest',AR,FO,HA), SATIN, h=.052, ratio=.55)
+            for u0, u1, o in ((.25,.7,.9),(.1,.55,2.2)):
+                base = [mix(el,wr,u0+(u1-u0)*t) for t in (0,.35,.65,1)]; side = np.cross(fd, A(0,1,0)); pts = []
+                for i, q in enumerate(base): d = unit(A(0,1,0)*math.cos(o+.3*(i%2)) + unit(side)*math.sin(o+.3*(i%2))); pts.append(limbs.hit([q+d*.6], [-d])[0]+d*.01)
+                F.tube(pts, [.024,.018,.008], CR, FO, GLOW, n=5, seg=2)
+            hand(F, 'R' if pair == '' and S == 'R' else pair+S, s, wr, fd, pair == '' and S == 'R', 2.7*sc, 0x1c1230, 0xffc86a, h=.0095)
+            for u, r in ((.40,.200),(.80,.158)): F.tube(ring_on(mix(el,wr,u), fd, r*sc+.012, 20), .028*sc, GOLD, FO, closed=True, n=6)
+            F.sheet([ring_on(mix(el,wr,u), fd, r*sc, 20) for u, r in ((.44,.17),(.46,.212),(.60,.200),(.76,.178),(.78,.15))], 0x3a1c50, FO, SATIN, wrap=True)
+            F.tube(ring_on(mix(sh,el,.60), ud, .225*sc, 20), .030*sc, GOLD, AR, closed=True, n=6)
+            if pair: continue
+            up = unit(A(s*.62,0,.78)); q0 = sh + A(s*.03,0,.05)
+            for (o, r, col) in ((.18,.36,BRONZE),(.0,.41,GOLD)):
+                z = q0 + ud*o; D = Clay().add(ball(z, (r,r,r*.86))).keep(lambda p, z=z: -((p-z)@up)+.05, .03).cut(ball(z-up*.09, r*.80), .015); F.clay(D, col, ('chest',AR), METAL, h=.042, ratio=.6, power=3)
+                e1 = A(0,1,0); e2 = np.cross(up, e1); F.tube([z+up*.055+(math.cos(tau*j/26)*e1+math.sin(tau*j/26)*e2*.95)*r*.985 for j in range(26)], .026, SUN, ('chest',AR), closed=True, n=6); F.parts[-1]['power'] = 3
+            for a, l in ((-.6,.42),(0,.70),(.6,.42)): d = unit(up + A(s*.1,a*1.2,0)); F.lock([q0+d*.34,q0+d*(.34+l*.5)+A(0,0,.05),q0+d*(.34+l)+A(-s*.10,0,.20)], .11, 0x2a1836, ('chest',AR), SATIN, flat=1, n=8, seg=4, face=A(0,1,0), tip=0xffc040, taper=lambda u: 1-u*.97); F.parts[-1]['power'] = 3
+    capes = tuple(e[0] for e in ex if e[0][:4] == 'cape'); rows, cols = 14, 56; g = []  # robe torn into shadow
+    for i in range(rows):
+        u = i/(rows-1); row = []
+        for j in range(cols):
+            a = tau*j/cols; zig = abs(((a/tau*14) % 1)*2-1); r = mix(.46,.98,u**.8)*(1+.10*u*math.cos(a*7)); row.append(A(math.sin(a)*r, math.cos(a)*r*.82, mix(2.72,.18,u) + .75*u**3*zig))
+        g.append(row)
+    F.sheet(g, lambda V: mix(mix(rgb(0xff7a1a), rgb(DK), smooth(.25,1.0,V[:,2])[:,None]), rgb(0x3a1c58), smooth(1.1,2.6,V[:,2])[:,None]), ('hips','thighL','thighR','shinL','shinR'), wrap=True, power=3)
+    for i in range(7):
+        a = tau*i/7+.45*0; d = A(math.sin(a),math.cos(a)*.86,0); G = [[A(0,0,2.70-.16*q-.02*abs(w))+d*(.50+.035*q)+np.cross(unit(d),A(0,0,1))*w*(.15 if q < 6 else .0) for w in (-1,0,1)] for q in range(8)]
+        F.sheet(G, lambda V: mix(rgb(0x180c28), rgb(0x4a2468), smooth(1.6,2.6,V[:,2])[:,None]), ('hips','thighL','thighR'), SATIN, power=3); F.tube([q[0] for q in G]+[G[-1][1]]+[q[2] for q in G[::-1]], .019, GOLD, ('hips','thighL','thighR'), n=5); F.parts[-1]['power'] = 3
+    F.tube([A(math.sin(tau*j/30)*.50, math.cos(tau*j/30)*.42, 2.72) for j in range(30)], .075, 0x3a2030, 'hips', SATIN, closed=True, n=8)
+    F.gem((0,.48,2.72), (.22,.20,.07), GOLD, 'hips', mat=METAL, n=12); F.gem((0,.55,2.72), (.10,.12,.06), HOT, 'hips', mat=GLOW, n=6)
+    g = []; rows, cols = 13, 21
+    for i in range(rows):
+        u = i/(rows-1); w = mix(.72,1.35,u**.8); g.append([A(q*w, -.52-.45*u + .24*q*q*(1-u*.4) + .06*math.cos(q*9)*u, mix(4.12,.75,u) + .55*(abs(((q+1)*4) % 1 - .5)*2)*u**4) for q in np.linspace(-1,1,cols)])
+    F.sheet(g, lambda V: mix(rgb(0xc8401a), rgb(0x1c0e2e), smooth(.9,2.0,V[:,2])[:,None]), ('chest',)+capes, power=3)
+    # crescent glaive
+    at = grip(J, 2.6); b = 'handR'; Y = A(0,1,0); Z = A(0,0,1)
+    F.tube([at(-1.3), at(0), at(1.55)], [.045,.055,.050], 0x2a1836, b, SATIN, n=8, seg=3)
+    for y in (-1.28,-.35,.35,1.0,1.5): F.tube(ring_on(at(y), Y, .066, 14), .022, GOLD, b, closed=True, n=5)
+    F.lock([at(-1.3),at(-1.5),at(-1.75)], .07, SUN, b, METAL, flat=1, n=6, face=Z, taper=lambda u: 1-u*.97)
+    N = 22; mid = at(2.05); rows = []
+    for i in range(N):
+        a = mix(-2.35, 2.35, i/(N-1)); w = .30*math.cos(a/2.35*pi/2)**.8+.004; d = Y*math.cos(a) + Z*math.sin(a); r = .62; t = .035*math.cos(a/2.35*pi/2)+.002
+        rows.append([mid+d*(r+w*.55), mid+d*(r+w*.1)+A(t,0,0), mid+d*(r-w*.45), mid+d*(r+w*.1)-A(t,0,0)])
+    rows = np.array(rows)
+    for cols, col, mt in (([0,1],HOT,(.4,.85)),([3,0],HOT,(.4,.85)),([1,2],0x8a5ad8,(.8,.3)),([2,3],0x8a5ad8,(.8,.3))): F.sheet(rows[:, cols], col, b, mt)
+    F.clay(Clay().add(ball(at(1.52), .12)), GOLD, b, METAL, h=.03, ratio=.6)
+    for q in (-1, 1): F.gem(at(1.52)+A(q*.10,0,0), (.06,.08,.04), CR, b, facing=(q,0,0), mat=GLOW, n=6)
+    return R, F
+
+def noisy(c, r, seed, amp=.22):
+    rnd = np.random.default_rng(seed); K = [(unit(rnd.normal(size=3))*rnd.uniform(1.2,3.4), rnd.uniform(0,6), rnd.uniform(.4,1)) for _ in range(9)]; f = ball(c, r); c = np.asarray(c, float)
+    def g(p):
+        q = (p-c)/np.max(r); return (f(p) + np.max(r)*amp*sum(w*np.sin(q@k*2+o) for k, o, w in K)/5)*.7
+    m = np.max(r)*1.35; g.box = (c-m, c+m); return g
+def props():
+    """Scenery for the temple gate and the realm behind it."""
+    out = []; ST, SH, LT = 0xb87a4a, 0x6e4030, 0xe0a870
+    F = Figure('Portal'); c = A(0,0,3.3); b = 'x'; D = lambda a: A(math.sin(a),0,math.cos(a))
+    prof = [(2.30,.0),(2.34,.30),(2.52,.36),(2.62,.30),(2.98,.30),(3.08,.38),(3.22,.32),(3.26,0),(3.22,-.32),(3.08,-.38),(2.98,-.30),(2.62,-.30),(2.52,-.36),(2.34,-.30)]
+    F.sheet([[c + D(tau*j/80)*r + A(0,y,0) for j in range(80)] for r, y in prof+[prof[0]]], lambda V: mix(rgb(SH), rgb(LT), smooth(.2,6.4,V[:,2])[:,None]), b, wrap=True)
+    for r, w in ((2.36,.045),(3.12,.05)):
+        for y in (.34,-.34): F.tube([c + D(tau*j/80)*r + A(0,y,0) for j in range(80)], w, GOLD, b, closed=True, n=6)
+    for j in range(16):
+        a = tau*j/16; d = D(a); t = D(a+pi/2)
+        for s in (-1, 1):
+            q = c + d*2.80 + A(0,.31*s,0); F.gem(q, (.15,.17,.07), GOLD, b, facing=(0,s,0), mat=METAL, n=8); F.gem(q+A(0,.05*s,0), (.08,.09,.06), 0xffc03a if j%2 else 0xff5a2a, b, facing=(0,s,0), mat=GLOW, n=6)
+        if abs(math.sin(a/2)) < .93:
+            for off, L, w in ((0,.62 if j%2 else .86,.24),): F.lock([c+d*3.12, c+d*(3.2+L*.45), c+d*(3.2+L)], w, 0xd8904a, b, face=A(0,1,0), flat=.42, tip=0xffd48a, n=8, seg=5, taper=lambda u: np.interp(u,[0,.35,1],[.75,1,.03])); F.tube([c+d*3.2+A(0,.11,0), c+d*(3.2+L*.8)+A(0,.03,0)], [.025,.008], GOLD, b, n=4)
+    top = c + A(0,0,4.0); F.clay(Clay().add(ball(top, (.46,.22,.46))), GOLD, b, METAL, h=.06, ratio=.6)
+    for s in (-1, 1): F.gem(top+A(0,.18*s,0), (.24,.24,.10), 0xfff0b0, b, facing=(0,s,0), mat=GLOW, n=12)
+    for j in range(12): a = tau*j/12; F.lock([top+D(a)*.42, top+D(a)*.62, top+D(a)*(.98 if j%2==0 else .74)], .09, SUN, b, METAL, face=A(0,1,0), flat=.4, n=5, seg=2, taper=lambda u: 1-u*.97)
+    for k, (w, d, z) in enumerate(((3.4,1.7,.0),(2.9,1.35,.18),(2.4,1.05,.36))): F.clay(Clay().add(block((0,0,z), (w,d,.13), .05)), [SH,ST,LT][k], b, h=.11, ratio=.5)
+    for s in (-1, 1):
+        x = s*3.55
+        F.sheet([[A(x+math.cos(tau*j/16+.2)*r, math.sin(tau*j/16+.2)*r, z) for j in range(16)] for r, z in ((.62,0),(.62,.16),(.50,.20),(.50,.34),(.36,.40),(.33,1.7),(.36,1.75),(.48,1.86),(.52,2.0),(.40,2.06),(.02,2.06))], lambda V: mix(rgb(SH), rgb(LT), smooth(0,2,V[:,2])[:,None]), b, wrap=True)
+        for z, r in ((.36,.49),(.46,.37),(1.70,.36),(1.95,.51)): F.tube([A(x+math.cos(tau*j/20)*r, math.sin(tau*j/20)*r, z) for j in range(20)], .03, GOLD, b, closed=True, n=5)
+        F.sheet([[A(x+math.cos(tau*j/18)*r, math.sin(tau*j/18)*r, z) for j in range(18)] for r, z in ((.10,2.06),(.34,2.16),(.44,2.36),(.40,2.40),(.30,2.24),(.02,2.2))], BRONZE, b, METAL, wrap=True)
+        for j in range(5): a = tau*j/5; F.lock([A(x+math.cos(a)*.14,math.sin(a)*.14,2.24),A(x+math.cos(a)*.20,math.sin(a)*.20,2.5),A(x+math.cos(a+.7)*.08,math.sin(a+.7)*.08,2.80+.1*(j%2))], .13, 0xff6a1a, b, GLOW, face=A(math.cos(a),math.sin(a),0), flat=.5, tip=0xffe680, n=6, seg=4)
+    out.append((F, 2.2))
+    for name, seed, h in (('RuinA',1,4.6),('RuinB',7,2.6)):
+        F = Figure(name); rnd = np.random.default_rng(seed)
+        for k, (w, z) in enumerate(((.85,.12),(.70,.34),(.58,.54))): F.clay(Clay().add(block((0,0,z), (w,w,.12), .03)), [SH,ST,LT][k], 'x', h=.07, ratio=.4)
+        P = Clay().add(block((0,0,.6+h/2), (.42,.42,h/2), .10)); P.cut(block((.25,0,.6+h+.05), (.7,.8,.34), .02, euler(0,0,28)), .04)
+        for s in (-1, 1): P.cut(block((s*.44,0,.6+h*.45), (.05,.22,h*.32), .01), .02).cut(block((0,s*.44,.6+h*.45), (.22,.05,h*.32), .01), .02)
+        F.clay(P, lambda V: mix(rgb(SH), rgb(LT), smooth(.4,h+.4,V[:,2])[:,None]), 'x', h=.06, ratio=.5)
+        for z in (.72,.6+h*.86): F.tube([A(math.cos(tau*j/4+pi/4)*.62, math.sin(tau*j/4+pi/4)*.62, z) for j in range(4)], .045, GOLD, 'x', closed=True, n=5)
+        for s in (-1, 1): F.gem((0,s*.40,.6+h*.45), (.10,.26,.05), 0xffb42a, 'x', facing=(0,s,0), mat=GLOW, n=4)
+        out.append((F, 1.6))
+    for name, seed, r in (('RockA',3,(1.5,1.3,.9)),('RockB',11,(1.0,1.2,1.5)),('RockC',21,(1.4,1.0,1.1))):
+        F = Figure(name); C = Clay().add(noisy((0,0,0), r, seed)); C.keep(lambda p: p[:,2]-.45, .1)
+        F.clay(C, lambda V: mix(mix(rgb(0x2a1a4a), rgb(0x6a4a9a), smooth(-1.2,.45,V[:,2])[:,None]), rgb(0xa884d0), smooth(.36,.46,V[:,2])[:,None]), 'x', h=.13, ratio=.35); out.append((F, 2))
+    return out

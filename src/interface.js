@@ -1,6 +1,8 @@
 import {defs,icon} from './icons.js'
-import {sites,arena,clamp} from './journey.js'
-import {answer,remaining,CHARGE_TIME,MAX_ENERGY,SHIELD_TIME,BLAZE_TIME,HERO} from './battle.js'
+import {sites,arena,rift,clamp} from './journey.js'
+import {cue} from './audio.js'
+import {change,settings} from './settings.js'
+import {answer,lessonOf,remaining,CHARGE_TIME,MAX_ENERGY,SHIELD_TIME,BLAZE_TIME,HERO} from './battle.js'
 
 const $=selector=>document.querySelector(selector)
 const stars=()=>'<i class="ornament"></i>'
@@ -77,7 +79,7 @@ export function buildUI(game,actions) {
   }
   // Damage numbers reuse a small set of elements.
   const numbers=Array.from({length:14},()=>$('#numbers').appendChild(document.createElement('b')))
-  let nextNumber=0,hits=0,hitTimer=0
+  let nextNumber=0,shownCombo=0
   function number(at,value,style) {
     if(at.behind) return
     const el=numbers[nextNumber++%numbers.length],x=at.x+(nextNumber*37%46)-23
@@ -88,26 +90,28 @@ export function buildUI(game,actions) {
       [{opacity:1,transform:place(6,.5)},{opacity:1,transform:place(-24,1.35),offset:.16},{opacity:1,transform:place(-34,1),offset:.5},{opacity:0,transform:place(-62,.85)}],{duration:style==='heavy'?820:620,easing:'ease-out'})
   }
   function combo(reset) {
-    if(reset===0) {hits=0;$('#combo').classList.remove('show');return}
-    hits++;hitTimer=2.2
-    if(hits<3) return
+    const hits=reset===0?0:g.combo
+    if(hits===shownCombo) return
+    shownCombo=hits
+    if(hits<3) {$('#combo').classList.remove('show');return}
     const el=$('#combo')
     el.classList.add('show');setText(el.querySelector('b'),hits)
     if(!actions.reduced) el.querySelector('b').animate([{transform:'scale(1.45)'},{transform:'scale(1)'}],{duration:160})
   }
   function display(scene,dt=0) {
-    if(hits&&(hitTimer-=dt)<=0) combo(0)
+    combo()
     const {hero:h,completed:n,battle,boss}=g
-    const s=sites[n]||arena,left=remaining(g)
-    const key=[h.hp,n,battle,boss.hp,g.score,left].join('-')
+    const gate=g.portal&&!battle,s=gate?rift:sites[n]||arena,left=remaining(g)
+    const key=[h.hp,n,battle,boss.hp,boss.type,g.score,left,gate,h.radiant].join('-')
     if(key!==shown) {
       shown=key
       hearts.setAttribute('aria-label',h.hp+' of 5 hearts')
       Array.from(hearts.children).forEach((el,i)=>el.classList.toggle('lost',i>=h.hp))
       setText(score,g.score)
-      setText(title,battle?'The Shadow King':s.name)
-      setText(task,battle?'Use your powers!':n===3?'Challenge the Shadow King':left?
+      setText(title,battle?boss.type==='grahan'?'Grahan, the Eclipse':'The Shadow King':s.name)
+      setText(task,battle?boss.type==='grahan'?'Bring back the sun!':'Use your powers!':gate?h.radiant?'Step through the gate':'Read the shadow on the sun':n===3?'Challenge the Shadow King':left?
         left+(left===1?' demon left':' demons left'):'Walk to the glowing shrine')
+      $('#attack').classList.toggle('radiant',h.radiant)
       progress.forEach((p,i)=>{
         p.classList.toggle('done',i<n);p.classList.toggle('current',i===n)
       })
@@ -145,7 +149,7 @@ export function buildUI(game,actions) {
     if(!pointer.hidden) {
       const m=scene.marker(g)
       const edge=m.behind||m.x<36||m.x>innerWidth-36||m.y>innerHeight*.82
-      const type=edge?'arrow':m.enemy||n===3?'sword':'book'
+      const type=edge?'arrow':m.enemy||n===3&&!gate?'sword':gate?'eclipse':'book'
       // On screen demons are plain to see. Only point at the ones that are not.
       pointer.style.visibility=m.enemy&&!edge?'hidden':''
       if(type!==lastMark) {
@@ -180,7 +184,7 @@ export function buildUI(game,actions) {
     if(kind==='story'||kind==='quiz'||kind==='prize') {
       if(g.lesson) {
         g.lesson=false
-        const s=sites[g.completed]
+        const s=lessonOf(g)
         const dx=g.hero.x-s.x,dz=g.hero.z-s.z,len=Math.hypot(dx,dz)||1
         g.hero.x=s.x+3.65*dx/len;g.hero.z=s.z+3.65*dz/len
       }
@@ -194,8 +198,8 @@ export function buildUI(game,actions) {
   const heading=(small,title)=>`<div class="eyebrow">${small}</div><h1 id="panel-title">${title}</h1>`
   const mainButton=text=>`<button class="primary">${text}${icon('arrow')}</button>`
   const medallion=(name,i)=>`<div class="seal p${i}">${icon(name)}</div>`
-  function lesson(index=g.completed,review=false) {
-    const s=sites[index]
+  function lesson(index=g.portal?3:g.completed,review=false) {
+    const s=sites[index]||rift
     open(review?'review':'story',`
       ${medallion(s.symbol,index)}${heading(s.subject,s.title)}
       <p>${s.story}</p>
@@ -205,9 +209,9 @@ export function buildUI(game,actions) {
     $('.primary').onclick=review?map:quiz
   }
   function quiz() {
-    const i=g.completed,s=sites[i]
+    const i=g.portal?3:g.completed,s=lessonOf(g)
     open('quiz',`
-      ${heading('Checkpoint '+(i+1)+' of 3',s.question)}
+      ${heading(i<3?'Checkpoint '+(i+1)+' of 3':'The last lesson',s.question)}
       <div class="options">${s.answers.map((a,k)=>`<button class="choice"><b>${'ABC'[k]}</b>${a}</button>`).join('')}</div>
       <p id="hint" role="status"></p>
       <button class="text-link" id="read">${book} Read the story again</button>`)
@@ -217,12 +221,14 @@ export function buildUI(game,actions) {
         b.classList.add('miss')
         b.setAttribute('aria-disabled','true')
         $('#hint').textContent='Try again. '+s.hint
+        cue('wrong')
         return
       }
+      cue('right')
       actions.celebrate(i)
       open('prize',`${medallion(s.symbol,i)}${heading('Correct!  +100 points',s.power+' unlocked')}
         <p>${s.fact}</p>
-        <div class="reward-summary">Use ${s.power} <kbd>${i+1}</kbd><br>${s.effect}</div>
+        <div class="reward-summary">${i<3?`Use ${s.power} <kbd>${i+1}</kbd><br>`:''}${s.effect}</div>
         ${mainButton('Continue')}`)
       $('.primary').onclick=close
     })
@@ -235,7 +241,7 @@ export function buildUI(game,actions) {
       const [x,y]=coords(p)
       return `<circle cx="${x}" cy="${y}" r="14" fill="${i<g.completed?'#147952':i===g.completed?'#ae5016':'#84593e'}" stroke="#fff1bd" stroke-width="2"/><text x="${x}" y="${y+5}">${i<g.completed?'✓':i+1}</text>`
     }).join('')
-    const [x,y]=coords(g.hero)
+    const [x,y]=g.realm?[96,-40]:coords(g.hero)
     open('journal',`
       ${heading('Level 1 • The Sun Temple','Trail map')}
       <div class="journey">
@@ -245,7 +251,7 @@ export function buildUI(game,actions) {
           <circle cx="${x}" cy="${y}" r="8" fill="#017bbb" stroke="#fff" stroke-width="3"/>
         </svg>
         <div><strong class="map-label">Learn at all 3 shrines to face the Shadow King.</strong>
-        ${locs.map((s,i)=>`<button class="entry" data-site="${i}" ${i>=g.completed?'disabled':''}><b>${i+1}. ${s.name}</b><span>${i<g.completed?'Read story again':i===g.completed?'Next stop':i===3?'Boss fight':s.power}</span></button>`).join('')}
+        ${locs.map((s,i)=>`<button class="entry" data-site="${i}" ${i>=g.completed?'disabled':''}><b>${i+1}. ${s.name}</b><span>${i<g.completed?'Read story again':i===g.completed&&!g.portal?'Next stop':i===3?g.portal?'The Eclipse Gate is open':'Boss fight':s.power}</span></button>`).join('')}
         <div class="legend"><i></i> You are here</div></div>
       </div>
       ${mainButton('Back to the trail')}`)
@@ -267,7 +273,7 @@ export function buildUI(game,actions) {
     ]
     open(paused?'paused':'help',`
       ${heading('The Sun Temple',paused?'Game paused':'How to play')}
-      <p>Demons ambush the trail before each shrine. Beat them all, read the shrine’s story and answer a question to unlock a power. Take all three powers to the Shadow King!</p>
+      <p>Demons ambush the trail before each shrine. Beat them all, read the shrine’s story and answer a question to unlock a power. Take all three powers to the Shadow King, and find out who he serves.</p>
       <div class="guide">
         ${moves.map(([name,key,button])=>`<div><b>${name}</b>${touch?button:key}</div>`).join('')}
       </div>
@@ -275,6 +281,7 @@ export function buildUI(game,actions) {
       ${mainButton(paused?'Resume':'Back to menu')}
       ${paused?`<div class="pause-links">
         <button class="text-link" id="trail">Return to the trail</button>
+        <button class="text-link" id="tune">Settings</button>
         <button class="text-link" id="restart">Restart level</button>
         <button class="text-link" id="home">Main menu</button>
       </div>`:''}`)
@@ -282,9 +289,22 @@ export function buildUI(game,actions) {
     if(!paused) return
     $('#trail').onclick=()=>{actions.revive();close()}
     $('#restart').onclick=()=>confirmRestart(actions.restart)
+    $('#tune').onclick=()=>options(true)
     $('#home').onclick=()=>{close();actions.home()}
   }
   function pause() {guide(true)}
+  function options(paused=false) {
+    const slider=(key,label,max=1)=>`<label class="slider"><b>${label}</b><input type="range" min="0" max="${max}" step=".05" value="${settings[key]}" data-key="${key}"><output>${Math.round(settings[key]/max*100)}</output></label>`
+    open('options',`${heading('The Sun Temple','Settings')}
+      <div class="guide sliders">${slider('music','Music')}${slider('effects','Sound effects')}${slider('shake','Camera shake')}
+        <div class="slider"><b>Graphics</b><span class="choice-pair"><button data-quality="high" class="${settings.quality==='high'?'on':''}">Cinematic</button><button data-quality="low" class="${settings.quality==='low'?'on':''}">Fast</button></span></div>
+      </div>
+      <p class="mini">Choose Fast if the game stutters. Progress is saved in this browser at every checkpoint.</p>
+      ${mainButton(paused?'Back to pause':'Done')}`)
+    dialog.querySelectorAll('input').forEach(i=>i.oninput=()=>{change(i.dataset.key,+i.value);i.nextElementSibling.textContent=Math.round(i.value/i.max*100)})
+    dialog.querySelectorAll('[data-quality]').forEach(b=>b.onclick=()=>{change('quality',b.dataset.quality);cue('uiok');dialog.querySelectorAll('[data-quality]').forEach(o=>o.classList.toggle('on',o===b))})
+    $('.primary').onclick=()=>{cue('uiback');paused?pause():close()}
+  }
   function confirmRestart(restart) {
     open('confirm',heading('The Sun Temple','Start over?')+'<p>Your powers and points will be reset.</p>'+mainButton('Keep my progress')+'<button class="text-link" id="reset">Start over</button>')
     $('.primary').onclick=close
@@ -292,7 +312,7 @@ export function buildUI(game,actions) {
   }
   $('#pause').onclick=pause;$('#map').onclick=map
   powers.forEach((b,i)=>b.onclick=()=>{actions.power(i); b.blur()})
-  return {display,number,combo,lesson,pause,map,close,guide,confirmRestart,notify,
+  return {display,number,combo,lesson,pause,map,close,guide,options,confirmRestart,notify,
     lowPrana(){ if(!actions.reduced) $('.prana').animate([{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'none'}],{duration:90,iterations:3}) },
     hurt(){ $('#damage').animate([{opacity:1},{opacity:0}],{duration:480}) },
     get paused(){return dialog.open||Boolean(actions.screen())},

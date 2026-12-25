@@ -225,7 +225,7 @@ def circle(c, rx, ry=None, n=28, rot=0, normal=None):
     return np.stack([c[0] + rx*np.cos(a), c[1] + ry*np.sin(a), np.full(n, c[2])], 1)
 
 # ---------------------------------------------------------------- bake down to one skinned mesh
-def assemble(fig, rig):
+def assemble(fig, rig=None, scale=1.0):
     V = np.concatenate([p['V'] for p in fig.parts]); F = []; o = 0
     for p in fig.parts: F += [tuple(int(i)+o for i in f) for f in p['F']]; o += len(p['V'])
     C = np.concatenate([p['C'] for p in fig.parts])
@@ -235,7 +235,7 @@ def assemble(fig, rig):
     # Painted occlusion gives folds and overlaps depth without a texture.
     tree = BVHTree.FromPolygons([tuple(v) for v in V], F); rnd = np.random.default_rng(4)
     D = rnd.normal(size=(26, 3)); D /= np.linalg.norm(D, axis=1, keepdims=True); D[:, 2] = np.abs(D[:, 2])*.8 + D[:, 2]*.2
-    size = rig.scale; ao = np.zeros(len(V))
+    size = rig.scale if rig else scale; ao = np.zeros(len(V))
     sides = np.concatenate([np.full(len(p['V']), p['open']) for p in fig.parts])
     def exposure(p, n):
         q = Vector(p + n*.006*size); lit = tot = 0
@@ -254,9 +254,9 @@ def assemble(fig, rig):
     uv.data.foreach_set('uv', np.c_[M[li, 0], 1 - M[li, 1]].ravel())
     me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
     ob = bpy.data.objects.new(fig.name + 'Mesh', me); bpy.context.collection.objects.link(ob)
-    groups = {b: ob.vertex_groups.new(name=b) for b in rig.order}
+    groups = {b: ob.vertex_groups.new(name=b) for b in rig.order} if rig else {}
     o = 0
-    for p in fig.parts:
+    for p in fig.parts if rig else []:
         n = len(p['V']); names = [p['bones']] if isinstance(p['bones'], str) else list(p['bones'])
         if len(names) == 1: groups[names[0]].add(list(range(o, o+n)), 1, 'REPLACE')
         else:
@@ -273,6 +273,7 @@ def assemble(fig, rig):
         mat.use_nodes = True; vc = mat.node_tree.nodes.new('ShaderNodeVertexColor'); vc.name = 'Paint'; vc.layer_name = 'Paint'
         mat.node_tree.links.new(vc.outputs[0], mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
     me.materials.append(mat)
-    ob.parent = rig.object; ob.modifiers.new('Rig', 'ARMATURE').object = rig.object
+    if rig: ob.parent = rig.object; ob.modifiers.new('Rig', 'ARMATURE').object = rig.object
+    else: ob.name = fig.name
     print(f'{fig.name}: {len(V)} vertices, {sum(len(f)-2 for f in F)} triangles')
     return ob

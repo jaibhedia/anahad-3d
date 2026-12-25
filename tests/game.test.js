@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {arena,distance,pathX,sites,treasures} from '../src/journey.js'
-import {CHARGE_TIME,HERO,MOVES,answer,encounters,harm,living,newGame,remaining,restartAtCheckpoint,totalDemons,update,usePower} from '../src/battle.js'
+import {arena,distance,pathX,realm,rift,sites,treasures} from '../src/journey.js'
+import {CHARGE_TIME,HERO,MOVES,answer,encounters,enterRealm,harm,lessonOf,living,newGame,rank,remaining,restartAtCheckpoint,totalDemons,update,usePower} from '../src/battle.js'
 
 const idle={x:0,z:0}
 const quiet=()=>{}
@@ -19,29 +19,31 @@ const count=(list,name)=>list.filter(([t])=>t===name).length
 
 test('a determined player can finish the level on any seed',()=>{
   for(const seed of [1,2,3,4,5,6]) {
-    const g=newGame(seed);let falls=0,fell=0
+    const g=newGame(seed,['story','hero','legend'][seed%3]);let falls=0,fell=0
     for(let i=0;i<60*900&&!g.won;i++) {
       const h=g.hero
       if(g.lesson) {
-        const site=sites[g.completed],before=g.score
+        const site=lessonOf(g),before=g.score
         assert.equal(answer(g,(site.correct+1)%3),false)
         assert.equal(g.score,before)
         assert.equal(answer(g,site.correct),true)
         assert.equal(g.score,before+100)
         continue
       }
-      if(h.hp<=0) {falls++;assert.ok(falls<12,'seed '+seed+' is too hard');restartAtCheckpoint(g);continue}
+      if(h.hp<=0) {falls++;assert.ok(falls<16,'seed '+seed+' is too hard');restartAtCheckpoint(g);continue}
       const foe=living(g).filter(e=>e.state!=='spawn').sort((a,b)=>distance(a,h)-distance(b,h))[0]
-      const goal=foe||sites[g.completed]||arena,d=distance(goal,h)||1
+      if(g.portal) g.portal.open=true
+      const goal=foe||(g.portal?rift:sites[g.completed]||arena),d=distance(goal,h)||1
       const danger=g.enemies.some(e=>e.mark&&e.mark.k>.72&&distance(e,h)<6)
       if(g.battle) for(const p of [0,1,2]) if(!h.cooldowns[p]&&(p||h.hp<3)) usePower(g,p,quiet)
       const input={x:(goal.x-h.x)/d,z:(goal.z-h.z)/d,attack:foe&&d<4.5,tap:false,dash:danger&&i%3===0}
       if(danger) {const x=input.x;input.x=input.z;input.z=-x}
-      update(g,1/60,input,[],type=>{if(type==='defeat') fell++})
+      update(g,1/60,input,[],type=>{if(type==='defeat') fell++;if(type==='enter') enterRealm(g)})
     }
     assert.ok(g.won,'seed '+seed+' reached z='+g.hero.z.toFixed(1)+' with '+remaining(g)+' left')
     assert.equal(g.defeated,totalDemons)
     assert.ok(fell>totalDemons)
+    assert.ok(g.realm&&'SABC'.includes(rank(g)))
   }
 })
 test('demons arrive at random places and in random order, on open ground near Veer',()=>{
@@ -197,7 +199,51 @@ test('the King rushes, throws, calls for help and can be staggered',()=>{
   Object.assign(g.boss,{state:'roam',poise:0});harm(g,g.boss,250,emit)
   assert.equal(g.boss.state,'stun')
   harm(g,g.boss,9999,emit)
-  assert.ok(g.won);assert.equal(living(g).length,0)
+  assert.equal(living(g).length,0)
+  assert.equal(g.won,false);assert.ok(g.portal);assert.equal(g.battle,false)
+})
+test('the gate asks its question, lights the sword and leads to the Eclipse',()=>{
+  const g=newGame(4),[log,emit]=recorder()
+  Object.assign(g,{completed:3,portal:{open:false,t:0}});Object.assign(g.hero,{x:0,z:rift.z+2.5})
+  run(g,idle,5,emit);assert.equal(g.lesson,false,'closed until the scene has played')
+  g.portal.open=true;run(g,idle,1,emit)
+  assert.equal(g.lesson,true);assert.equal(answer(g,0),false);assert.equal(answer(g,rift.correct),true)
+  assert.ok(g.hero.radiant)
+  run(g,{x:0,z:-1},60,emit);assert.equal(count(log,'enter'),1)
+  enterRealm(g)
+  assert.equal(g.boss.type,'grahan');assert.ok(distance(g.hero,realm)<14)
+  g.hero.hp=0;restartAtCheckpoint(g)
+  assert.ok(g.realm);assert.ok(g.hero.radiant);assert.equal(g.hero.hp,5);assert.equal(g.boss.hp,g.boss.max)
+})
+test('the Eclipse uses every pattern, grows furious and only its fall wins the game',()=>{
+  const g=newGame(8),[log,emit]=recorder(),moves=new Set()
+  Object.assign(g,{completed:3,portal:{open:true,t:0}});enterRealm(g)
+  for(let i=0;i<60*90;i++) {
+    g.hero.inv=9
+    if(i%400===0) Object.assign(g.hero,{x:i%800?8:1,z:realm.z+(i%800?6:-3)})
+    if(i===1800) g.boss.hp=g.boss.max*.45
+    run(g,idle,1,emit);moves.add(g.boss.move)
+    for(const e of [g.hero,...living(g)]) assert.ok(distance(e,realm)<14.5)
+  }
+  for(const move of ['attack','sweep','volley','ray','rain','summon']) assert.ok(moves.has(move),move)
+  assert.equal(count(log,'enrage'),1);assert.ok(count(log,'meteor')>5)
+  harm(g,g.boss,99999,emit);assert.ok(g.won)
+})
+test('ripples and falling stars hurt, and a dash slips through',()=>{
+  for(const [dash,hp] of [[false,4],[true,5]]) {
+    const g=newGame(2);Object.assign(g,{completed:3});enterRealm(g);g.boss.wait=99;g.hero.inv=0
+    g.rings.push({x:g.hero.x,z:g.hero.z-3,r:1.5,t:0})
+    run(g,{...idle},5);run(g,{x:0,z:-1,dash},1);run(g,idle,20)
+    assert.equal(g.hero.hp,hp)
+  }
+  const g=newGame(2);Object.assign(g,{completed:3});enterRealm(g);g.boss.wait=99;g.hero.inv=0
+  g.meteors.push({x:g.hero.x,z:g.hero.z,r:2,t:0,time:.5});run(g,idle,40)
+  assert.equal(g.hero.hp,4)
+})
+test('the Sun Blade throws light, and levels change how tough demons are',()=>{
+  const g=newGame(1),e=dummy(g,'brute',-8);g.hero.radiant=true
+  run(g,{...idle,tap:true});run(g,idle,50);assert.ok(e.hp<e.max)
+  assert.ok(newGame(1,'story').boss.max<newGame(1).boss.max&&newGame(1).boss.max<newGame(1,'legend').boss.max)
 })
 test('every Blender clip is as long as the rules expect',()=>{
   const clips=name=>{
@@ -208,9 +254,9 @@ test('every Blender clip is as long as the rules expect',()=>{
   const near=(have,want,name)=>assert.ok(Math.abs(have-want)<.03,name+' '+have+' vs '+want)
   const veer=clips('veer')
   for(const name of ['slash1','slash2','slash3','slash4','cut','slam','blast','dash','hurt','cast','death']) near(veer[name],HERO[name].time,name)
-  for(const type of ['imp','brute','caster','king']) {
+  for(const type of ['imp','brute','caster','king','grahan']) {
     const have=clips(type)
     for(const name of ['spawn','hurt','death']) near(have[name],MOVES[type][name],type+' '+name)
-    for(const name of type==='king'?['attack','sweep','rush','volley','summon']:['attack']) near(have[name],MOVES[type][name].time,type+' '+name)
+    for(const name of ({king:['attack','sweep','rush','volley','summon'],grahan:['attack','sweep','volley','ray','rain','summon']}[type]||['attack'])) near(have[name],MOVES[type][name].time,type+' '+name)
   }
 })

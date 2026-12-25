@@ -1,5 +1,5 @@
 import MOVES from './moves.json' with {type:'json'}
-import {arena,clamp,distance,pathX,sites,treasures} from './journey.js'
+import {arena,clamp,distance,pathX,realm,rift,sites,treasures} from './journey.js'
 
 export {MOVES}
 export const HERO=MOVES.hero
@@ -14,6 +14,12 @@ export const encounters=[
   {count:11,alive:4,tokens:2,must:['brute','caster','caster'],mix:{imp:.72,caster:.16,brute:.12}},
   {count:14,alive:5,tokens:2,must:['brute','brute','caster','caster'],mix:{imp:.6,caster:.2,brute:.2}},
 ]
+// How the three difficulty levels bend the numbers.
+export const levels={
+  story:{name:'Story',note:'Gentler demons and more time to dodge',hp:.68,inv:1.7,wait:1.4,tokens:0},
+  hero:{name:'Hero',note:'The way it was meant to be played',hp:1,inv:1.15,wait:1,tokens:0},
+  legend:{name:'Legend',note:'Tougher, faster and they attack together',hp:1.35,inv:.9,wait:.7,tokens:1},
+}
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 const heading=(from,to)=>Math.atan2(from.x-to.x,from.z-to.z)
 const ahead=(p,angle,d)=>({x:p.x-Math.sin(angle)*d,z:p.z-Math.cos(angle)*d})
@@ -44,19 +50,22 @@ function rollQueue(g,stage,count) {
   return list
 }
 const freshHero=()=>({x:0,z:0,angle:0,hp:5,inv:0,shield:0,regen:0,blaze:0,energy:MAX_ENERGY,cooldowns:[0,0,0],
-  act:null,combo:0,chain:0,buffer:null,charge:0,beam:null,held:0,recover:0,lunge:null,speed:0,walk:0})
-export function newGame(seed=Math.floor(Math.random()*2**31)) {
-  const boss=makeEnemy({nextId:0,seed},'king',arena.x,arena.z-4)
-  boss.state='roam'
-  const g={hero:freshHero(),enemies:[],boss,seed,nextId:1,shots:[],orbs:[],drops:[],queue:[],gap:.5,attackGap:0,engaged:false,
+  act:null,combo:0,chain:0,radiant:false,buffer:null,charge:0,beam:null,held:0,recover:0,lunge:null,speed:0,walk:0})
+const makeBoss=(id,type,x,z,level)=>Object.assign(makeEnemy({nextId:id,level},type,x,z),{state:'roam',turn:1})
+export function newGame(seed=Math.floor(Math.random()*2**31),level='hero') {
+  const boss=makeBoss(0,'king',arena.x,arena.z-4,level)
+  const g={hero:freshHero(),enemies:[],boss,seed,nextId:2,level,shots:[],orbs:[],drops:[],waves:[],rings:[],meteors:[],
+    portal:null,realm:false,combo:0,comboTime:0,stats:{time:0,combo:0,perfect:0,hurt:0,falls:0},queue:[],gap:.5,attackGap:0,engaged:false,
     stop:0,slow:0,score:0,defeated:0,completed:0,coins:new Set(),battle:false,won:false,lesson:false,time:0,dt:0}
   g.queue=rollQueue(g,0,encounters[0].count)
   return g
 }
+// The circle the current boss fight is held in.
+const ring=g=>g.realm?realm:arena
 export const totalDemons=encounters.reduce((n,e)=>n+e.count,0)
 function makeEnemy(g,type,x,z) {
-  const m=MOVES[type]
-  return {id:g.nextId++,type,boss:type==='king',x,z,angle:Math.PI,hp:m.hp,max:m.hp,radius:m.radius,state:'spawn',t:0,vx:0,vz:0,
+  const m=MOVES[type],hp=Math.round(m.hp*levels[g.level||'hero'].hp)
+  return {id:g.nextId++,type,boss:type==='king'||type==='grahan',x,z,angle:Math.PI,hp,max:hp,radius:m.radius,state:'spawn',t:0,vx:0,vz:0,
     wait:0,slot:0,turn:0,flash:0,poise:0,root:0,shieldHit:0,speed:0,walk:0,move:null,hitHero:false,mark:null,phase:0}
 }
 export const living=g=>g.enemies.filter(e=>e.hp>0)
@@ -80,7 +89,7 @@ function spawn(g,type,obstacles,emit,near) {
     // Most gates open ahead of Veer. The rest can open anywhere, including behind.
     const front=random(g)<.68,angle=goal+(front?between(g,-1.25,1.25):between(g,-Math.PI,Math.PI))
     const p=ahead(h,angle,(type==='caster'?between(g,7,10.5):between(g,4.8,9))*(tries>30?.7:1))
-    if(g.battle?distance(p,arena)>12.5:!openGround(g,p.x,p.z,obstacles,room)) continue
+    if(g.battle?distance(p,ring(g))>12.5:!openGround(g,p.x,p.z,obstacles,room)) continue
     const e=makeEnemy(g,type,p.x,p.z)
     Object.assign(e,{angle:heading(p,h),slot:between(g,0,TAU),wait:between(g,.1,.9),turn:random(g)<.5?-1:1})
     g.enemies.push(e)
@@ -115,18 +124,20 @@ function knock(e,angle,power) {
 export function harm(g,e,amount,emit,{angle=0,push=0,heavy=false,source='sword',stop=0}={}) {
   if(e.hp<=0) return
   const h=g.hero
-  if(source==='sword'&&h.blaze>0) amount*=1.6
+  if((source==='sword'||source==='wave')&&h.blaze>0) amount*=1.6
   if(e.state==='stun') amount*=1.25
   const damage=Math.max(1,Math.round(amount*between(g,.92,1.08)))
   e.hp=Math.max(0,e.hp-damage)
   e.flash=1
   e.poise+=damage
+  g.combo++;g.comboTime=2.3
+  g.stats.combo=Math.max(g.stats.combo,g.combo)
   g.stop=Math.max(g.stop,stop)
   if(source==='sword') h.energy=Math.min(MAX_ENERGY,h.energy+6)
   emit('hit',{e,damage,heavy:heavy||damage>=28,source,angle,x:e.x,z:e.z})
   if(!e.hp) return fell(g,e,angle,push,emit)
   if(e.boss) {
-    if(e.poise>210&&e.state!=='stun') {
+    if(e.poise>(e.type==='king'?210:300)&&e.state!=='stun') {
       Object.assign(e,{state:'stun',t:0,stun:2.4,poise:0,mark:null,move:null})
       emit('stagger',e)
     }
@@ -142,7 +153,14 @@ function fell(g,e,angle,push,emit) {
   knock(e,angle,Math.max(2.4,push*1.15))
   g.score+=MOVES[e.type].score
   if(e.boss) {
-    g.won=true
+    if(e.type==='grahan') g.won=true
+    else {
+      // The valley is free, but the stolen light lies on the far side of a gate.
+      Object.assign(g,{battle:false,orbs:[],portal:{open:false,t:0}})
+      g.hero.inv=3
+    }
+    g.slow=1.1
+    Object.assign(g,{rings:[],meteors:[]})
     for(const other of g.enemies) if(other!==e&&other.hp>0) Object.assign(other,{hp:0,state:'dead',t:0})
   } else {
     if(!g.battle) g.defeated++
@@ -162,10 +180,11 @@ function perfect(g,emit) {
   if(h.act.perfect) return
   h.act.perfect=true
   g.slow=.55
+  g.stats.perfect++
   h.energy=Math.min(MAX_ENERGY,h.energy+30)
   emit('perfect',{x:h.x,z:h.z})
 }
-const threatened=g=>g.orbs.some(o=>!o.friendly&&distance(o,g.hero)<1.9)||g.enemies.some(e=>{
+const threatened=g=>g.meteors.some(m=>m.time-m.t<.26&&distance(m,g.hero)<m.r+.2)||g.orbs.some(o=>!o.friendly&&distance(o,g.hero)<1.9)||g.enemies.some(e=>{
   if(e.hp<=0||e.state!=='attack'||e.type==='caster') return false
   const m=moveOf(e),left=m.contact-e.t
   if(!m.reach||left>.26||e.t>m.end) return false
@@ -185,7 +204,8 @@ function wound(g,from,emit,push=3) {
   if(h.act?.name==='dash'&&h.act.t<.26) {perfect(g,emit);return false}
   if(h.inv>0) return false
   h.hp--
-  h.inv=1.15
+  h.inv=levels[g.level].inv
+  g.combo=0;g.stats.hurt++
   g.stop=Math.max(g.stop,.09)
   const a=heading(from,h)
   if(!h.charge&&h.act?.name!=='slam') {
@@ -194,7 +214,7 @@ function wound(g,from,emit,push=3) {
     h.beam=null;h.combo=0;h.chain=0
   }
   emit('hurt',from)
-  if(h.hp<=0) {h.act={name:'death',t:0,hit:new Set()};emit('down')}
+  if(h.hp<=0) {h.act={name:'death',t:0,hit:new Set()};g.stats.falls++;emit('down')}
   return true
 }
 
@@ -318,6 +338,11 @@ function perform(g,dt,emit) {
       a.fired=true
       emit(a.name==='slam'?'slam':'crash',{...ahead(h,h.angle,a.name==='slam'?.9:1.9),angle:h.angle})
     }
+    if(h.radiant&&!a.sent&&a.t>=m.contact) {
+      a.sent=true
+      g.waves.push({...ahead(h,h.angle,1.4),angle:h.angle,range:9.5,t:0,wide:landing||a.name==='slash3'?1.9:1.35,hit:new Set(a.hit)})
+      emit('wave',h)
+    }
     if(a.t>=m.contact&&before<=m.end) {
       const centre=landing&&a.name==='slash4'?ahead(h,h.angle,1.7):h
       for(const e of within(g,centre,landing&&a.name==='slash4'?2.35:m.reach)) {
@@ -393,6 +418,7 @@ function unleash(g,i,emit) {
     }
   } else if(i===1) {
     h.shield=SHIELD_TIME
+    g.rings=[]
     for(const e of within(g,h,5)) harm(g,e,14,emit,{angle:heading(h,e),push:3,heavy:true,source:'power'})
   } else {
     h.blaze=BLAZE_TIME
@@ -411,17 +437,31 @@ function strike(g,e,name) {
   Object.assign(e,{state:'attack',move:name,t:0,hitHero:false,shots:0,speed:0})
   e.angle=heading(e,h)
 }
-const moveOf=e=>e.boss?MOVES.king[e.move]:MOVES[e.type].attack
+const moveOf=e=>MOVES[e.type][e.move||'attack']
 function think(g,e,dt) {
   const h=g.hero,d=distance(e,h),m=MOVES[e.type]
-  const plan=g.battle?{tokens:2}:encounters[g.completed]||encounters[2]
+  const plan=g.battle?{tokens:2}:encounters[g.completed]||encounters[2],tokens=plan.tokens+levels[g.level].tokens
   const busy=g.enemies.filter(o=>o!==e&&o.hp>0&&o.state==='attack'&&o.type!=='caster').length
   let goal=h,speed=m.speed,near=0
   e.slot+=e.turn*dt*(e.type==='caster'?.32:.5)
   if(random(g)<dt*.35) e.turn*=-1
-  const ring=r=>({x:h.x+Math.sin(e.slot)*r,z:h.z+Math.cos(e.slot)*r})
-  const ready=e.wait<=0&&h.hp>0&&(e.type==='caster'||busy<plan.tokens&&g.attackGap<=0)
-  if(e.boss) {
+  const circle=r=>({x:h.x+Math.sin(e.slot)*r,z:h.z+Math.cos(e.slot)*r})
+  const ready=e.wait<=0&&h.hp>0&&(e.type==='caster'||busy<tokens&&g.attackGap<=0)
+  if(e.type==='grahan') {
+    if(ready) {
+      const hurt=e.hp/e.max
+      if(e.phase===0&&hurt<.72||e.phase===2&&hurt<.3) {e.phase++;strike(g,e,'summon')}
+      else if(e.phase===1&&hurt<.5) {e.phase=2;strike(g,e,'rain');return 'enrage'}
+      else {
+        // Never the same trick twice in a row.
+        const close=d<m.range+.8,pool=(close?['attack','sweep','sweep','volley']:['ray','volley','rain','rain']).filter(n=>n!==e.last)
+        e.last=pool[Math.floor(random(g)*pool.length)]
+        strike(g,e,e.last)
+      }
+    }
+    near=3.8
+    speed*=e.phase>1?1.25:1
+  } else if(e.boss) {
     if(ready&&d<17) {
       const hurt=e.hp/e.max
       if(e.phase===0&&hurt<.68||e.phase===1&&hurt<.36) {e.phase++;strike(g,e,'summon')}
@@ -430,14 +470,14 @@ function think(g,e,dt) {
     }
     near=3.2
   } else if(e.type==='caster') {
-    goal=d<5.5?{x:e.x*2-h.x,z:e.z*2-h.z}:ring(8)
+    goal=d<5.5?{x:e.x*2-h.x,z:e.z*2-h.z}:circle(8)
     if(ready&&d<13) return strike(g,e,'attack')
   } else if(ready) {
     if(d<m.range) return strike(g,e,'attack')
     speed*=e.type==='imp'?1.3:1.1
   } else {
     // Without a turn to attack, circle at arm's length and look for an opening.
-    goal=ring(e.type==='brute'?3.9:3.6+(e.id%3)*.55)
+    goal=circle(e.type==='brute'?3.9:3.6+(e.id%3)*.55)
     speed*=d>7?1:.62
   }
   if(e.state!=='roam') return
@@ -449,7 +489,7 @@ function think(g,e,dt) {
   e.angle+=wrap(look-e.angle)*Math.min(1,dt*9)
 }
 function fight(g,e,dt,emit) {
-  const h=g.hero,m=moveOf(e),before=e.t-dt
+  const h=g.hero,m=moveOf(e),before=e.t-dt,eclipse=e.type==='grahan',fury=eclipse&&e.phase>1
   const crossed=t=>before<t&&e.t>=t
   const smash=e.move==='attack'&&(e.type==='brute'||e.boss)
   const lockAt=m.contact-(e.type==='imp'?.12:.32)
@@ -458,8 +498,9 @@ function fight(g,e,dt,emit) {
     // The marker shows exactly what will be hit, so stepping out of it always works.
     if(smash) {
       const reach=clamp(distance(e,h),1.6,e.boss?4.6:2.6),p=ahead(e,e.angle,reach)
-      e.mark={shape:'circle',x:p.x,z:p.z,r:e.boss?3.9:2.5}
+      e.mark={shape:'circle',x:p.x,z:p.z,r:eclipse?4.3:e.boss?3.9:2.5}
     } else if(e.move==='sweep') e.mark={shape:'fan',x:e.x,z:e.z,r:m.reach+.6,angle:e.angle}
+    else if(e.move==='ray') e.mark={shape:'lane',x:e.x,z:e.z,length:27,width:2.6,angle:e.angle}
     else if(e.move==='rush') e.mark={shape:'lane',x:e.x,z:e.z,length:m.lunge*(m.end-m.contact)+2.4,width:3.4,angle:e.angle}
     else if(e.type==='imp') e.mark={shape:'lane',x:e.x,z:e.z,length:3.2,width:1.1,angle:e.angle}
   }
@@ -473,17 +514,48 @@ function fight(g,e,dt,emit) {
     if(smash) {
       emit('smash',{x:e.mark.x,z:e.mark.z,r:e.mark.r,boss:e.boss})
       if(distance(h,e.mark)<e.mark.r+.1) wound(g,e,emit,4)
+      // The Eclipse sends a ripple through the island. Dash through it.
+      if(eclipse) for(let i=0;i<(fury?2:1);i++) g.rings.push({x:e.mark.x,z:e.mark.z,r:1.5-i*4.4,t:0,done:false})
       e.mark=null
     } else if(e.type==='caster') {
       const p=ahead(e,e.angle,1.1)
       g.orbs.push({...p,angle:heading(p,h),speed:7.4,turn:1.5,life:4.2,from:e.id,t:0})
       emit('orb',p)
+    } else if(e.move==='ray') emit('ray',e)
+    else if(e.move==='volley') emit('volley',e)
+    else if(e.move==='rain') {
+      const count=fury?9:6
+      for(let i=0;i<count;i++) {
+        const a=between(g,0,TAU),r=i?between(g,2.4,7.5):0,p={x:h.x+Math.sin(a)*r,z:h.z+Math.cos(a)*r}
+        inside(p,ring(g),13.4)
+        g.meteors.push({...p,r:2.05,t:-i*.13,time:1.05})
+      }
+      emit('rain',e)
+    } else if(eclipse&&e.move==='summon') {
+      for(const type of fury?['brute','imp','imp']:['imp','imp','caster']) spawn(g,type,[],emit,random(g)*TAU)
+      emit('roar',e)
     } else if(e.move==='summon') {
       for(const type of ['imp','imp',e.phase===2?'caster':'imp']) spawn(g,type,[],emit,random(g)*TAU)
       emit('roar',e)
     } else emit('lash',e)
   }
-  if(e.move==='volley'&&live&&e.shots<5&&e.t>=m.contact+e.shots*.085) {
+  if(eclipse&&e.move==='volley'&&live&&e.t>=m.contact+e.shots*.13) {
+    // Arms of orbs unwind from the Eclipse, leaving lanes to step through.
+    const arms=fury?4:3
+    for(let i=0;i<arms;i++) {
+      const angle=e.angle+i*TAU/arms+e.shots*.27*e.turn,p=ahead(e,angle,1.9)
+      g.orbs.push({...p,angle,speed:6.6,turn:0,life:2.5,from:e.id,t:2})
+    }
+    e.shots++
+    if(e.shots%3===1) emit('orb',ahead(e,e.angle,1.9))
+  }
+  if(e.move==='ray'&&live) {
+    e.angle+=clamp(wrap(heading(e,h)-e.angle),-dt*(fury?.62:.44),dt*(fury?.62:.44))
+    Object.assign(e.mark,{angle:e.angle,x:e.x,z:e.z,firing:true})
+    const x=h.x-e.x,z=h.z-e.z,dx=-Math.sin(e.angle),dz=-Math.cos(e.angle)
+    if(x*dx+z*dz>0&&Math.abs(x*dz-z*dx)<1.35) wound(g,e,emit,3)
+  }
+  if(!eclipse&&e.move==='volley'&&live&&e.shots<5&&e.t>=m.contact+e.shots*.085) {
     const spread=(e.shots-2)*.24,p=ahead(e,e.angle,1.9)
     g.orbs.push({...p,angle:e.angle+spread,speed:9.5,turn:.45,life:3.2,from:e.id,t:0})
     e.shots++
@@ -497,8 +569,8 @@ function fight(g,e,dt,emit) {
   if(e.t>=m.contact&&!live) e.mark=null
   if(e.t>=m.time) {
     e.state='roam';e.mark=null;e.move=null
-    const angry=e.boss?1-.5*(1-e.hp/e.max):1
-    e.wait=e.boss?between(g,.45,1.15)*angry:e.type==='caster'?between(g,1.6,3):between(g,.9,2.2)
+    const angry=(e.boss?1-.5*(1-e.hp/e.max):1)*levels[g.level].wait
+    e.wait=(e.boss?between(g,.45,1.15):e.type==='caster'?between(g,1.6,3):between(g,.9,2.2))*angry
     g.attackGap=Math.max(g.attackGap,between(g,.15,.55))
   }
 }
@@ -517,7 +589,10 @@ function updateEnemy(g,e,dt,obstacles,emit) {
   else if(e.state==='hurt') {if(e.t>=m.hurt) e.state='roam'}
   else if(e.state==='stun') {if(e.t>=e.stun) {e.state='roam';e.wait=Math.max(e.wait,.3)}}
   else if(e.state==='attack') fight(g,e,dt,emit)
-  else think(g,e,dt)
+  else {
+    if(think(g,e,dt)==='enrage') emit('enrage',e)
+    if(e.state==='attack') emit('windup',e)
+  }
   e.walk+=e.speed*dt
   if(e.state!=='roam') e.speed*=Math.exp(-dt*10)
   if(h.shield>0&&distance(e,h)-e.radius<2.75&&!e.shieldHit&&e.state!=='spawn'&&e.hp>0) {
@@ -532,7 +607,7 @@ function updateEnemy(g,e,dt,obstacles,emit) {
   }
   const d=distance(e,h),gap=e.radius+.42
   if(d>0&&d<gap&&e.state!=='attack') {e.x+=(e.x-h.x)/d*(gap-d);e.z+=(e.z-h.z)/d*(gap-d)}
-  if(g.battle) inside(e,arena,13.2)
+  if(g.battle) inside(e,ring(g),13.2)
   else {
     blocked(e,obstacles,e.radius*.8)
     e.x=clamp(e.x,-24,24);e.z=clamp(e.z,-113.5,4)
@@ -581,6 +656,38 @@ function updateShots(g,dt,obstacles,emit) {
   g.shots=g.shots.filter(s=>!s.done)
 }
 
+// Ripples, falling stars and Veer's own waves of light.
+function updateHazards(g,dt,emit) {
+  const h=g.hero
+  for(const r of g.rings) {
+    r.t+=dt;r.r+=dt*9.2
+    if(r.done||r.r<1.4||Math.abs(distance(h,r)-r.r)>.5) continue
+    r.done=true
+    wound(g,r,emit,2.6)
+  }
+  g.rings=g.rings.filter(r=>r.r<21)
+  for(const m of g.meteors) {
+    m.t+=dt
+    if(m.t<m.time) continue
+    m.done=true
+    emit('meteor',m)
+    if(distance(h,m)<m.r+.1) wound(g,m,emit,3)
+  }
+  g.meteors=g.meteors.filter(m=>!m.done)
+  for(const w of g.waves) {
+    const step=dt*24
+    w.t+=dt;w.range-=step
+    Object.assign(w,ahead(w,w.angle,step))
+    for(const e of within(g,w,w.wide)) {
+      if(w.hit.has(e)) continue
+      w.hit.add(e)
+      harm(g,e,13,emit,{angle:w.angle,push:1,source:'wave'})
+    }
+    for(const o of g.orbs) if(!o.friendly&&distance(o,w)<w.wide) {o.life=0;emit('fizzle',o)}
+  }
+  g.waves=g.waves.filter(w=>w.range>0)
+}
+
 // ------------------------------------------------------------------ the world
 function blocked(p,obstacles,pad) {
   for(const o of obstacles) {
@@ -627,9 +734,11 @@ function travel(g,input,dt,obstacles,emit) {
     const d=distance(h,e),gap=e.radius+.38
     if(d>0&&d<gap&&(e.boss||e.type==='brute')) {h.x+=(h.x-e.x)/d*(gap-d);h.z+=(h.z-e.z)/d*(gap-d)}
   }
-  h.x=clamp(h.x,-24,24);h.z=clamp(h.z,-144,5)
+  if(g.realm) {inside(h,realm,13.9);return}
+  h.x=clamp(h.x,-24,24);h.z=clamp(h.z,-140,5)
   if(g.completed<3&&h.z<-114) {h.z=-114;emit('locked')}
   if(g.battle) inside(h,arena,13.6)
+  if(g.completed===3&&!g.battle&&g.portal&&h.z<-119) inside(h,arena,13.6)
 }
 function collect(g,dt,emit) {
   const h=g.hero
@@ -655,6 +764,7 @@ export function update(g,real,input,obstacles,emit) {
   g.dt=0
   if(g.lesson) return
   g.time+=real
+  if(g.hero.hp>0&&!g.won) g.stats.time+=real
   let dt=real
   if(g.stop>0) {g.stop=Math.max(0,g.stop-real);dt*=.05}
   else if(g.slow>0) {g.slow=Math.max(0,g.slow-real);dt*=.32}
@@ -675,12 +785,13 @@ export function update(g,real,input,obstacles,emit) {
     if(Math.ceil(left/2)<Math.ceil(h.regen/2)) h.hp=Math.min(5,h.hp+1)
     h.regen=left
   }
+  if((g.comboTime-=dt)<=0) g.combo=0
   if(!h.beam) h.energy=Math.min(MAX_ENERGY,h.energy+dt*(h.regen>0?26:9))
   h.cooldowns=h.cooldowns.map(t=>Math.max(0,t-dt))
   g.attackGap=Math.max(0,g.attackGap-dt)
   control(g,input,dt,emit)
   travel(g,input,dt,obstacles,emit)
-  if(g.completed===3&&!g.battle&&distance(h,arena)<14) {
+  if(g.completed===3&&!g.battle&&!g.portal&&distance(h,arena)<14) {
     Object.assign(g,{battle:true,shots:[],orbs:[],enemies:[g.boss]})
     Object.assign(h,{act:null,charge:0,beam:null,lunge:null})
     g.boss.wait=1
@@ -691,7 +802,8 @@ export function update(g,real,input,obstacles,emit) {
   perform(g,dt,emit)
   channel(g,input,dt,emit)
   updateShots(g,dt,obstacles,emit)
-  if(g.won) return
+  updateHazards(g,dt,emit)
+  if(g.won||h.hp<=0) return
   direct(g,dt,obstacles,emit)
   for(const e of g.enemies) {
     updateEnemy(g,e,dt,obstacles,emit)
@@ -699,6 +811,15 @@ export function update(g,real,input,obstacles,emit) {
   }
   updateOrbs(g,dt,obstacles,emit)
   g.enemies=g.enemies.filter(e=>!e.gone&&(e.state!=='dead'||e.boss||e.t<MOVES[e.type].death+.55))
+  if(g.portal&&!g.realm) {
+    g.portal.t+=dt
+    if(g.portal.open&&distance(h,rift)<3.1) {
+      Object.assign(h,{act:null,charge:0,beam:null,lunge:null})
+      if(h.radiant) {if(!g.portal.entered) {g.portal.entered=true;emit('enter')}}
+      else {g.lesson=true;emit('lesson')}
+    }
+    return
+  }
   const site=sites[g.completed]
   if(site&&!remaining(g)&&!g.slow&&distance(h,site)<3.25) {
     g.lesson=true
@@ -708,20 +829,59 @@ export function update(g,real,input,obstacles,emit) {
 }
 
 // ------------------------------------------------------------------ progress
+export const lessonOf=g=>g.portal?rift:sites[g.completed]
 export function answer(g,index) {
-  const site=sites[g.completed]
+  const site=lessonOf(g)
   if(!g.lesson||!site||index!==site.correct) return false
   g.score+=100
-  g.completed++
   g.lesson=false
-  Object.assign(g,{enemies:[],shots:[],orbs:[],drops:[],engaged:false,gap:.5,queue:rollQueue(g,g.completed,encounters[g.completed]?.count||0)})
+  if(site===rift) {
+    Object.assign(g.hero,{hp:5,energy:MAX_ENERGY,radiant:true,z:rift.z+4.4,inv:1.7})
+    g.hero.cooldowns.fill(0)
+    return true
+  }
+  g.completed++
+  Object.assign(g,{enemies:[],shots:[],orbs:[],drops:[],waves:[],engaged:false,gap:.5,queue:rollQueue(g,g.completed,encounters[g.completed]?.count||0)})
   Object.assign(g.hero,freshHero(),{x:site.x,z:site.z-3.3,inv:1.7})
   return true
 }
+// Progress worth keeping between visits. Fights always restart from their checkpoint.
+export function snapshot(g) {
+  return {v:1,level:g.level,completed:g.completed,score:g.score,coins:[...g.coins],defeated:g.defeated,stats:{...g.stats},radiant:g.hero.radiant,portal:!!g.portal,realm:g.realm,left:g.battle?0:remaining(g)}
+}
+export function restore(g,s) {
+  if(s?.v!==1||!levels[s.level]) return false
+  Object.assign(g,newGame(undefined,s.level),{completed:s.completed,score:s.score,coins:new Set(s.coins),defeated:s.defeated,stats:{...g.stats,...s.stats}})
+  g.queue=rollQueue(g,g.completed,Math.min(s.left??99,encounters[g.completed]?.count||0))
+  g.hero.radiant=s.radiant
+  if(s.portal) {g.portal={open:true,t:9};g.boss.hp=0}
+  g.realm=s.realm
+  restartAtCheckpoint(g)
+  return true
+}
+// Step through the gate, onto the island.
+export function enterRealm(g) {
+  g.boss=makeBoss(1,'grahan',realm.x,realm.z-6,g.level)
+  g.boss.wait=1.4
+  Object.assign(g.hero,freshHero(),{x:realm.x,z:realm.z+9.5,inv:2,radiant:true})
+  Object.assign(g,{realm:true,battle:true,enemies:[g.boss],shots:[],orbs:[],drops:[],waves:[],rings:[],meteors:[],stop:0,slow:0,combo:0})
+}
+// S needs a quick, clean run. Falls and wounds cost the most.
+export function rank(g) {
+  const {time,hurt,falls,perfect,combo}=g.stats
+  const points=100-falls*14-hurt*1.6-Math.max(0,time-480)/18+Math.min(12,perfect*1.5)+Math.min(10,combo/6)+g.coins.size*.6
+  return points>=98?'S':points>=84?'A':points>=66?'B':'C'
+}
 export function restartAtCheckpoint(g) {
+  if(g.realm) return enterRealm(g)
+  if(g.portal) {
+    Object.assign(g.hero,freshHero(),{x:arena.x,z:arena.z+4,inv:2.5,radiant:g.hero.radiant})
+    Object.assign(g,{enemies:[],shots:[],orbs:[],drops:[],waves:[],rings:[],meteors:[],stop:0,slow:0})
+    return
+  }
   const p=sites[g.completed-1]
   const left=g.battle?0:remaining(g)
   Object.assign(g.hero,freshHero(),{x:p?.x||0,z:p?p.z-3.3:0,inv:2.5})
-  Object.assign(g,{battle:false,enemies:[],shots:[],orbs:[],drops:[],engaged:false,gap:.5,attackGap:0,stop:0,slow:0,queue:rollQueue(g,g.completed,left)})
+  Object.assign(g,{battle:false,enemies:[],shots:[],orbs:[],drops:[],waves:[],engaged:false,gap:.5,attackGap:0,stop:0,slow:0,queue:rollQueue(g,g.completed,left)})
   Object.assign(g.boss,{x:arena.x,z:arena.z-4,hp:g.boss.max,state:'roam',t:0,phase:0,poise:0,mark:null,move:null,wait:1,vx:0,vz:0})
 }

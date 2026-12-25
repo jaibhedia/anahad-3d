@@ -6,12 +6,25 @@ import imp from './cast/imp.glb?url&inline'
 import brute from './cast/brute.glb?url&inline'
 import caster from './cast/caster.glb?url&inline'
 import king from './cast/king.glb?url&inline'
+import grahan from './cast/grahan.glb?url&inline'
+import propsUrl from './cast/props.glb?url&inline'
 import {figurePaint} from './paint.js'
 
-const library={}
+const library={},props={}
+// Scenery sculpted alongside the cast. Copies share geometry.
+export function prop(name,material) {
+  const o=new T.Mesh(props[name].geometry,material)
+  o.castShadow=o.receiveShadow=true
+  o.scale.copy(props[name].scale);o.userData.fit=props[name].scale.x
+  const root=new T.Group();root.add(o);o.position.copy(props[name].offset)
+  return root
+}
 export async function loadCast() {
   const loader=new GLTFLoader()
-  await Promise.all(Object.entries({veer,imp,brute,caster,king}).map(async([name,url])=>{
+  const extra=loader.loadAsync(propsUrl).then(({scene})=>scene.traverse(o=>{
+    if(o.isMesh) props[o.name]={geometry:o.geometry,scale:o.scale.clone(),offset:o.position.clone().setX(0)}
+  }))
+  await Promise.all(Object.entries({veer,imp,brute,caster,king,grahan}).map(async([name,url])=>{
     const {scene,animations}=await loader.loadAsync(url)
     const clips={}
     for(const clip of animations) {
@@ -26,6 +39,7 @@ export async function loadCast() {
     }
     library[name]={scene,clips}
   }))
+  await extra
 }
 const LOWER=/^(hips|thigh|shin|foot)/
 const CHAIN=/^(scarf[AB]|pony|cape[ABC]|tail)(\d)$/

@@ -24,7 +24,7 @@ export function figurePaint({rim=0xffd9a0,rimPower=.55}={}) {
         if(fade>0.){float g=grain(vRest*9.)*.65+grain(vRest*21.)*.35;if(g<fade*1.12-.06)discard;burn=1.-smoothstep(0.,.11,g-fade*1.12+.06);}`)
       .replace('#include <opaque_fragment>',`
         vec3 eye=normalize(vViewPosition),nn=normalize(normal);
-        float metal=vFinish.x,glowing=vFinish.y,facing=max(dot(nn,eye),0.);
+        float metal=vFinish.x,glowing=vFinish.y,facing=clamp(dot(nn,eye),0.,1.);
         #if NUM_DIR_LIGHTS > 0
           vec3 key=directionalLights[0].direction;
           float spec=pow(max(dot(nn,normalize(key+eye)),0.),mix(12.,46.,metal));

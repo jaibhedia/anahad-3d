@@ -21,7 +21,7 @@ class InProcess:
             raise ValueError(name)
         return self.addon.execute_code(**params)
 
-NAMES = sys.argv[1:] or ['veer', 'imp', 'brute', 'caster', 'king']
+NAMES = sys.argv[1:] or ['veer', 'imp', 'brute', 'caster', 'king', 'grahan', 'props']
 async def main():
     server._blender_connection = InProcess()
     script = Path('scripts/blender/build.py').resolve()

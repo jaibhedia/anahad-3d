@@ -10,6 +10,13 @@ FPS = 60
 M = lambda v: A(-v[0], v[1], v[2])
 def frame(u, b):
     u = unit(u); b = unit(b - u*(b @ u)); return np.stack([u, b, np.cross(u, b)], 1)
+def hinge(u, n):
+    """Orient a bone in the plane its limb bends in. Unlike aiming at the pole, this never flips."""
+    u = unit(u); return np.stack([u, np.cross(n, u), n], 1)
+def arc(a, b):
+    a, b = unit(a), unit(b); v = np.cross(a, b); c = float(a @ b)
+    if c < -.999: c = -.999
+    K = np.array([[0,-v[2],v[1]],[v[2],0,-v[0]],[-v[1],v[0],0]]); return np.eye(3)+K+K@K/(1+c)
 def quat(R): return np.array(Matrix([list(map(float, r)) for r in R]).to_quaternion())
 def half(R0, R1, t):
     a = Matrix([list(map(float, r)) for r in R0]).to_quaternion(); b = Matrix([list(map(float, r)) for r in R1]).to_quaternion()
@@ -18,10 +25,12 @@ def half(R0, R1, t):
 BASE = dict(hip=(0,0,0), hipr=(0,0,0), spine=(0,0,0), head=(0,0,0), rot=(0,0,0),
     rh=(.40,.10,-.46), rd=(.35,.75,-.5), rg=(0,1,0), rw=(0,), re=(.55,-.6,-.55),
     lh=(-.40,.08,-.48), lf=(0,0,0), ln=(0,0,0), lw=(0,), le=(-.55,-.6,-.55),
-    rt=(.03,-.04,0), lt=(-.03,.06,0), ra=(0,-14), la=(0,14))
+    rt=(.03,-.04,0), lt=(-.03,.06,0), ra=(0,-14), la=(0,14),
+    r2=(.52,.22,-.42), l2=(-.52,.22,-.42), q2=(.7,-.6,-.4), p2=(-.7,-.6,-.4))
 
 class Rig:
-    def __init__(self, name, J, extras=(), scale=1.0, base=None):
+    def __init__(self, name, J, extras=(), scale=1.0, base=None, armed=True):
+        self.armed = armed
         self.name, self.J, self.scale = name, {k: np.asarray(v, float) for k, v in J.items()}, scale
         J = self.J; self.base = {**BASE, **(base or {})}
         R = lambda k: J[k]; L = lambda k: M(J[k])
@@ -30,9 +39,14 @@ class Rig:
         for s, g in (('L', L), ('R', R)):
             self.bones += [('arm'+s,'chest',g('shoulder'),g('elbow')),('fore'+s,'arm'+s,g('elbow'),g('wrist')),('hand'+s,'fore'+s,g('wrist'),g('knuckle')),
                 ('thigh'+s,'hips',g('hip'),g('knee')),('shin'+s,'thigh'+s,g('knee'),g('ankle')),('foot'+s,'shin'+s,g('ankle'),g('toe'))]
+        self.pairs = [('R', lambda v: v, 'rh', 're', ''), ('L', M, 'lh', 'le', '')]
+        if 'shoulder2' in J:
+            for s, g in (('L', L), ('R', R)):
+                self.bones += [('arm2'+s,'chest',g('shoulder2'),g('elbow2')),('fore2'+s,'arm2'+s,g('elbow2'),g('wrist2')),('hand2'+s,'fore2'+s,g('wrist2'),g('knuckle2'))]
+            self.pairs += [('R', lambda v: v, 'r2', 'q2', '2'), ('L', M, 'l2', 'p2', '2')]
+        self.posed = [b[0] for b in self.bones]
         self.bones += [(n, p, np.asarray(h, float), np.asarray(t, float)) for n, p, h, t in extras]
         self.order = [b[0] for b in self.bones]; self.info = {b[0]: b for b in self.bones}
-        self.posed = self.order[:17]
         arm = bpy.data.armatures.new(name); ob = self.object = bpy.data.objects.new(name, arm)
         bpy.context.collection.objects.link(ob); bpy.context.view_layer.objects.active = ob
         bpy.ops.object.mode_set(mode='EDIT')
@@ -59,22 +73,22 @@ class Rig:
         for n, p in (('neck','chest'), ('head','neck')): X[n] = X[p] + R[p] @ (rest(n)-rest(p))
         mid = A(0, J['shoulder'][1], J['shoulder'][2])
         centre = X['chest'] + R['chest'] @ (mid - J['chest'])
-        for S, m, hand, pole in (('R', lambda v: v, 'rh', 're'), ('L', M, 'lh', 'le')):
-            a, e, w, k = [m(J[q]) for q in ('shoulder','elbow','wrist','knuckle')]
+        for side_, m, hand, pole, extra in self.pairs:
+            S = extra + side_; a, e, w, k = [m(J[q+extra]) for q in ('shoulder','elbow','wrist','knuckle')]
             X['arm'+S] = X['chest'] + R['chest'] @ (a - J['chest'])
             goal = centre + R['chest'] @ (A(*P[hand])*self.ks); bend = R['chest'] @ A(*P[pole])
-            E, W = self.reach(X['arm'+S], goal, np.linalg.norm(e-a), np.linalg.norm(w-e), bend)
+            E, W, N = self.reach(X['arm'+S], goal, np.linalg.norm(e-a), np.linalg.norm(w-e), bend)
             back = A(0, -1, 0)
-            R['arm'+S] = frame(E - X['arm'+S], bend) @ frame(e-a, back).T
-            R['fore'+S] = frame(W - E, bend) @ frame(w-e, back).T
+            R['arm'+S] = hinge(E - X['arm'+S], N) @ frame(e-a, back).T
+            R['fore'+S] = hinge(W - E, N) @ frame(w-e, back).T
             X['fore'+S], X['hand'+S] = E, W; f0, f1 = unit(k-w), unit(W-E)
-            if S == 'R':
+            if S == 'R' and self.armed:
                 d = unit(R['chest'] @ unit(P['rd']))
                 rw = float(np.atleast_1d(P['rw'])[0])  # weapons can aim in the world instead of with the torso
                 if rw > .001: d = unit(d*(1-rw) + (root @ unit(P['rg']))*rw)
-                # The wrist keeps following the forearm unless the blade lines up with it.
-                f1 = f1 - d*(f1 @ d)*.96
-                R['handR'] = frame(d, f1) @ frame(A(0,1,0), f0).T
+                # Turn the wrist by the shortest arc that aims the weapon. It has no axis to flip about.
+                R['handR'] = arc(R['foreR'] @ A(0,1,0), d) @ R['foreR']
+            elif extra or S == 'R': R['hand'+S] = R['fore'+S]
             else:
                 R['handL'] = R['foreL']; lw = float(np.atleast_1d(P['lw'])[0])
                 if lw > .01:
@@ -87,10 +101,10 @@ class Rig:
             spin = root if air else turn
             goal = (X['hips'] if air else J['hips']) + spin @ (t - J['hips'])
             F = spin @ euler(P[ang][0], P[ang][1], 0); knee = F @ A(0, 1, 0) + spin @ A(.18 if S == 'R' else -.18, .5, .25)
-            K, W = self.reach(X['thigh'+S], goal, np.linalg.norm(k-h), np.linalg.norm(a-k), knee)
+            K, W, N = self.reach(X['thigh'+S], goal, np.linalg.norm(k-h), np.linalg.norm(a-k), knee)
             fwd = A(0, 1, 0)
-            R['thigh'+S] = frame(K - X['thigh'+S], knee) @ frame(k-h, fwd).T
-            R['shin'+S] = frame(W - K, knee) @ frame(a-k, fwd).T; R['foot'+S] = F
+            R['thigh'+S] = hinge(K - X['thigh'+S], N) @ frame(k-h, fwd).T
+            R['shin'+S] = hinge(W - K, N) @ frame(a-k, fwd).T; R['foot'+S] = F
             X['shin'+S], X['foot'+S] = K, W
         return R, X
     @staticmethod
@@ -98,7 +112,7 @@ class Rig:
         u = T - S; l = np.linalg.norm(u); u = u/max(l, 1e-6); l = float(np.clip(l, abs(a-b)+.02, (a+b)*.995))
         x = (a*a - b*b + l*l)/(2*l); y = math.sqrt(max(0, a*a - x*x))
         v = pole - u*(pole @ u); v = unit(v)
-        return S + u*x + v*y, S + u*l
+        return S + u*x + v*y, S + u*l, np.cross(u, v)
 
     def clip(self, name, time, keys, loop=False, air=False):
         """keys is a list of (seconds, overrides) or a function of phase 0..1."""
@@ -120,6 +134,9 @@ class Rig:
                 p = self.info[b][1]; q = quat(R[p].T @ R[b] if p else R[b])
                 if b in prev and prev[b] @ q < 0: q = -q
                 prev[b] = q; rots[b].append(q)
+        for b, q in rots.items():
+            step = 2*np.degrees(np.arccos(np.clip(np.abs(np.sum(np.array(q)[1:]*np.array(q)[:-1], 1)), 0, 1))); i = int(step.argmax())
+            if step[i] > 48: print(f'  CHECK {self.name} {name} {b}: {step[i]:.0f} degrees at {ts[i]:.2f}s')
         self.bake(name, ts*FPS, np.array(locs), rots); self.clips.append(name)
     def bake(self, name, frames, locs, rots):
         act = bpy.data.actions.new(name); act.use_fake_user = True
@@ -146,6 +163,9 @@ def pchip(x, Y, t, loop):
     if not loop: m[0], m[-1] = d[0]*.6, 0
     i = np.clip(np.searchsorted(x, t, 'right')-1, 0, len(x)-2); H = h[i]; u = ((t - x[i])/H[:, 0])[:, None]
     return (Y[i]*(1+2*u)*(1-u)**2 + H*m[i]*u*(1-u)**2 + Y[i+1]*u*u*(3-2*u) + H*m[i+1]*u*u*(u-1))
+
+def export_props(path):
+    bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', use_selection=True, export_yup=True, export_animations=False, export_vertex_color='ACTIVE', export_materials='EXPORT')
 
 def export(rig, path):
     bpy.ops.object.select_all(action='DESELECT'); rig.object.select_set(True)
