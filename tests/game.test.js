@@ -1,149 +1,216 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {answer,arena,distance,guards,newGame,restartAtCheckpoint,sites,treasures,update,usePower} from '../src/journey.js'
+import {readFileSync} from 'node:fs'
+import {arena,distance,pathX,sites,treasures} from '../src/journey.js'
+import {CHARGE_TIME,HERO,MOVES,answer,encounters,harm,living,newGame,remaining,restartAtCheckpoint,totalDemons,update,usePower} from '../src/battle.js'
 
-const idle={x:0,z:0,attack:false,dash:false}
-const emit=()=>{}
-function tick(g,input=idle,n=1) {
-  for(let i=0;i<n;i++) update(g,1/60,input,[],emit)
+const idle={x:0,z:0}
+const quiet=()=>{}
+function run(g,input=idle,n=1,log=quiet,rocks=[]) {for(let i=0;i<n;i++) update(g,1/60,input,rocks,log)}
+// A lone demon that stands still, for testing one move at a time.
+function dummy(g,type='imp',z=-2.5,x=0) {
+  g.queue=[];g.engaged=true
+  const e={...g.boss,id:900+g.enemies.length,boss:false,type,x,z,hp:MOVES[type].hp,max:MOVES[type].hp,radius:MOVES[type].radius,state:'roam',t:0,wait:99}
+  g.enemies.push(e)
+  return e
 }
-function approach(g,to,reach=1) {
-  for(let i=0;i<600;i++) {
-    const d=distance(g.hero,to)
-    if(d<reach||g.lesson) return
-    tick(g,{x:(to.x-g.hero.x)/d,z:(to.z-g.hero.z)/d,attack:true})
-  }
-  assert.fail('Could not approach '+JSON.stringify(to))
-}
-test('a full playthrough, incorrect answers, retries and all three powers',()=>{
-  const g=newGame()
-  for(const [i,site] of sites.entries()) {
-    for(let i=0;i<2 && guards(g).length;i++) {
-      while(g.waveDelay) tick(g)
-      for(const guard of guards(g)) {
-        if(!guard.hp) continue
-      approach(g,guard,2)
-      tick(g,{...idle,attack:true},110)
-      assert.equal(guard.hp,0)
+const recorder=()=>{const list=[];return [list,(type,value)=>list.push([type,value])]}
+const count=(list,name)=>list.filter(([t])=>t===name).length
+
+test('a determined player can finish the level on any seed',()=>{
+  for(const seed of [1,2,3,4,5,6]) {
+    const g=newGame(seed);let falls=0,fell=0
+    for(let i=0;i<60*900&&!g.won;i++) {
+      const h=g.hero
+      if(g.lesson) {
+        const site=sites[g.completed],before=g.score
+        assert.equal(answer(g,(site.correct+1)%3),false)
+        assert.equal(g.score,before)
+        assert.equal(answer(g,site.correct),true)
+        assert.equal(g.score,before+100)
+        continue
       }
+      if(h.hp<=0) {falls++;assert.ok(falls<12,'seed '+seed+' is too hard');restartAtCheckpoint(g);continue}
+      const foe=living(g).filter(e=>e.state!=='spawn').sort((a,b)=>distance(a,h)-distance(b,h))[0]
+      const goal=foe||sites[g.completed]||arena,d=distance(goal,h)||1
+      const danger=g.enemies.some(e=>e.mark&&e.mark.k>.72&&distance(e,h)<6)
+      if(g.battle) for(const p of [0,1,2]) if(!h.cooldowns[p]&&(p||h.hp<3)) usePower(g,p,quiet)
+      const input={x:(goal.x-h.x)/d,z:(goal.z-h.z)/d,attack:foe&&d<4.5,tap:false,dash:danger&&i%3===0}
+      if(danger) {const x=input.x;input.x=input.z;input.z=-x}
+      update(g,1/60,input,[],type=>{if(type==='defeat') fell++})
     }
-    approach(g,site)
-    assert.equal(g.lesson,true)
-    const before=g.score
-    assert.equal(answer(g,(site.correct+1)%3),false)
-    assert.equal(g.score,before)
-    assert.equal(g.completed,i)
-    assert.equal(answer(g,site.correct),true)
-    assert.equal(g.completed,i+1)
-    assert.equal(g.score,before+100)
-    assert.equal(answer(g,site.correct),false)
+    assert.ok(g.won,'seed '+seed+' reached z='+g.hero.z.toFixed(1)+' with '+remaining(g)+' left')
+    assert.equal(g.defeated,totalDemons)
+    assert.ok(fell>totalDemons)
   }
-  approach(g,arena,13)
-  assert.ok(g.battle)
-  tick(g,idle,310)
+})
+test('demons arrive at random places and in random order, on open ground near Veer',()=>{
+  const layouts=[1,2,3,4].map(seed=>{
+    const g=newGame(seed),seen=[],rocks=[{x:0,z:-9,r:1}]
+    Object.assign(g.hero,{z:-5,inv:999})
+    for(let i=0;i<60*40;i++) {
+      update(g,1/60,idle,rocks,(type,e)=>{
+        if(type!=='spawn') return
+        const d=distance(e,g.hero)
+        assert.ok(d>3&&d<11,'gate '+d.toFixed(1)+' m away')
+        assert.ok(Math.abs(e.x-pathX(e.z))<=8.5&&distance(e,rocks[0])>1.3)
+        seen.push(e.type+Math.round(e.x)+','+Math.round(e.z))
+      })
+      assert.ok(living(g).length<=encounters[0].alive)
+      if(i%200===0) for(const e of living(g)) if(e.state==='roam') harm(g,e,999,quiet)
+      if(seen.length===encounters[0].count) break
+    }
+    assert.equal(seen.length,encounters[0].count)
+    return seen.join()
+  })
+  assert.equal(new Set(layouts).size,4)
+})
+test('an unanswered demon hunts Veer down and hurts him',()=>{
+  const g=newGame(5)
+  g.hero.z=-6
+  run(g,idle,60*30)
   assert.ok(g.hero.hp<5)
-  usePower(g,0,emit)
-  assert.equal(g.hero.hp,5)
-  usePower(g,1,emit)
-  tick(g,idle,240)
-  assert.equal(g.hero.hp,5)
-  usePower(g,2,emit)
-  assert.equal(g.boss.hp,12)
-  usePower(g,2,emit)
-  assert.equal(g.boss.hp,12)
-  tick(g,{...idle,attack:true},480)
-  assert.ok(g.won)
-  assert.equal(g.score,910+g.coins.size*10)
 })
-test('guards gate quizzes and locked powers stay inactive',()=>{
-  const g=newGame()
-  Object.assign(g.hero,{x:3,z:-23})
-  tick(g)
-  assert.equal(g.lesson,false)
-  assert.equal(answer(g,1),false)
-  usePower(g,1,emit)
+test('one press is one cut, holding chains all four, and pausing starts over',()=>{
+  const g=newGame(1),[log,emit]=recorder(),e=dummy(g,'brute')
+  e.hp=e.max=9999
+  run(g,{...idle,tap:true},1,emit);run(g,idle,50,emit)
+  assert.equal(count(log,'swing'),1)
+  assert.equal(count(log,'hit'),1)
+  log.length=0;run(g,idle,60,emit)
+  run(g,{...idle,attack:true},100,emit)
+  assert.deepEqual(log.filter(([t])=>t==='swing').slice(0,4).map(([,v])=>v),[0,1,2,3])
+  assert.equal(count(log,'crash'),1)
+})
+test('a swing lunges to a demon that is out of reach and freezes the frame on contact',()=>{
+  const g=newGame(1),e=dummy(g,'imp',-5.4)
+  let stopped=false
+  run(g,{...idle,tap:true})
+  for(let i=0;i<20;i++) {run(g);stopped||=g.stop>0}
+  assert.ok(e.hp<e.max)
+  assert.ok(g.hero.z<-2.5)
+  assert.ok(stopped)
+  assert.ok(e.z<-5.6,'knocked back')
+})
+test('light cuts interrupt imps but a brute needs a heavy blow',()=>{
+  const g=newGame(1),imp=dummy(g),brute=dummy(g,'brute',4)
+  Object.assign(imp,{state:'attack',move:'attack',t:.1});Object.assign(brute,{state:'attack',move:'attack',t:.1})
+  harm(g,imp,10,quiet);harm(g,brute,10,quiet)
+  assert.equal(imp.state,'hurt');assert.equal(brute.state,'attack')
+  harm(g,brute,32,quiet,{heavy:true})
+  assert.equal(brute.state,'hurt')
+})
+test('a quick release cuts through a line and a full charge slams a whole crowd',()=>{
+  const g=newGame(1),[log,emit]=recorder(),line=[-2,-4,-6].map(z=>dummy(g,'brute',z))
+  run(g,{...idle,charge:true},12,emit);run(g,idle,40,emit)
+  assert.equal(log.find(([t])=>t==='release')[1].name,'cut')
+  assert.ok(line.every(e=>e.hp<e.max))
+  const g2=newGame(1),ring=[0,1,2,3,4].map(i=>dummy(g2,'imp',Math.cos(i*1.25)*4,Math.sin(i*1.25)*4))
+  run(g2,{...idle,charge:true},Math.ceil(CHARGE_TIME*60)+3)
+  assert.ok(g2.hero.charge>=CHARGE_TIME,'keeps the charge until the button is let go')
+  run(g2,idle,60)
+  assert.ok(ring.every(e=>e.hp<=0))
+})
+test('the palm blast flies, explodes and costs prana, and holding it channels a beam',()=>{
+  const g=newGame(1),[log,emit]=recorder(),e=dummy(g,'brute',-12)
+  run(g,{...idle,blastTap:true},1,emit);run(g,idle,60,emit)
+  assert.equal(count(log,'launch'),1);assert.equal(count(log,'blast'),1)
+  assert.ok(e.hp<e.max)
+  const before=e.hp;log.length=0
+  g.hero.energy=100
+  run(g,{...idle,blast:true},100,emit)
+  assert.equal(count(log,'beam'),1)
+  assert.ok(e.hp<before-25,'beam did '+(before-e.hp))
+  assert.ok(g.hero.energy<80)
+  g.hero.energy=0;g.hero.beam=null;run(g,{...idle,blastTap:true},1,emit)
+  assert.equal(count(log,'empty'),1)
+})
+test('sword cuts send shadow orbs back',()=>{
+  const g=newGame(1),e=dummy(g,'caster',-9),[log,emit]=recorder()
+  g.orbs.push({x:0,z:-2.4,angle:Math.PI,speed:7,turn:1,life:4,from:e.id,t:0})
+  run(g,{...idle,tap:true},1,emit);run(g,idle,60,emit)
+  assert.equal(count(log,'deflect'),1)
+  assert.ok(e.hp<=0)
+  assert.equal(g.hero.hp,5)
+})
+test('dashing through a strike is a perfect dodge',()=>{
+  const g=newGame(1),e=dummy(g,'imp',-1.4),[log,emit]=recorder()
+  Object.assign(e,{state:'attack',move:'attack',t:.46,mark:null})
+  g.hero.energy=10
+  run(g,{...idle,dash:true},14,emit)
+  assert.equal(count(log,'perfect'),1)
+  assert.equal(g.hero.hp,5)
+  assert.ok(g.hero.energy>=40)
+})
+test('a brute only hits inside the circle it drew',()=>{
+  for(const [away,hp] of [[0,4],[6,5]]) {
+    const g=newGame(1),e=dummy(g,'brute',-2.4)
+    e.wait=0
+    run(g,idle,42)
+    assert.equal(e.mark?.shape,'circle')
+    g.hero.z+=away
+    run(g,idle,40)
+    assert.equal(g.hero.hp,hp)
+  }
+})
+test('each power changes the fight',()=>{
+  const make=()=>{const g=newGame(1);g.completed=3;return g}
+  let g=make(),e=dummy(g,'brute',-4)
+  Object.assign(g.hero,{hp:1,energy:5});usePower(g,0,quiet);run(g,idle,30)
+  assert.equal(g.hero.hp,5);assert.equal(g.hero.energy,100);assert.equal(e.state,'stun');assert.ok(e.hp<e.max)
+  const [log,emit]=recorder();usePower(g,0,emit)
+  assert.equal(log[0][0],'message')
+  g=make();e=dummy(g,'brute',-2);usePower(g,1,quiet);run(g,idle,30)
+  const hp=e.hp;Object.assign(e,{state:'attack',move:'attack',t:0});run(g,idle,90)
+  assert.equal(g.hero.hp,5);assert.ok(e.hp<hp)
+  g=make();const all=[-4,-12,-20].map(z=>dummy(g,'brute',z));usePower(g,2,quiet);run(g,idle,40)
+  assert.ok(all.every(e=>e.hp<=0));assert.ok(g.hero.blaze>8)
+})
+test('locked powers, unfinished ambushes and wrong turns hold the line',()=>{
+  const g=newGame(1)
+  usePower(g,1,quiet);run(g,idle,40)
   assert.equal(g.hero.shield,0)
-  Object.assign(g.hero,{x:0,z:-114})
-  tick(g,{...idle,z:-1},90)
-  assert.equal(g.hero.z,-114)
-  assert.equal(g.battle,false)
+  Object.assign(g.hero,{x:3,z:-23,inv:999});run(g)
+  assert.equal(g.lesson,false);assert.equal(answer(g,1),false)
+  Object.assign(g.hero,{x:0,z:-114});run(g,{x:0,z:-1},90)
+  assert.equal(g.hero.z,-114);assert.equal(g.battle,false)
 })
-test('hearts, fallen guards and points survive a checkpoint retry without extra coin rewards',()=>{
-  const g=newGame()
-  g.completed=1
-  for(const e of g.enemies.filter(e=>!e.stage)) e.hp=0
-  Object.assign(g.hero,treasures[0],{hp:3})
-  tick(g,idle,10)
-  assert.equal(g.hero.hp,4)
-  assert.equal(g.score,10)
-  Object.assign(g.hero,{x:g.enemies[2].x,z:g.enemies[2].z})
-  tick(g,idle,1200)
-  assert.equal(g.hero.hp,0)
-  restartAtCheckpoint(g)
-  assert.equal(g.hero.hp,5)
-  assert.equal(g.completed,1)
-  assert.equal(g.score,10)
-  assert.equal(g.enemies[0].hp,0)
-  assert.ok(distance(g.hero,sites[0])<3.4)
-  Object.assign(g.hero,treasures[0])
-  tick(g)
-  assert.equal(g.score,10)
+test('a checkpoint retry keeps points, coins and demons already beaten',()=>{
+  const g=newGame(1)
+  g.hero.hp=3;Object.assign(g.hero,treasures[0]);run(g)
+  assert.equal(g.hero.hp,4);assert.equal(g.score,10)
+  const e=dummy(g);g.queue=['imp','imp','caster'];harm(g,e,999,quiet)
+  assert.equal(remaining(g),3)
+  g.hero.hp=0;restartAtCheckpoint(g)
+  assert.equal(g.hero.hp,5);assert.equal(remaining(g),3);assert.equal(g.score,30);assert.equal(g.enemies.length,0)
+  Object.assign(g.hero,treasures[0]);run(g)
+  assert.equal(g.score,30)
 })
-test('one tap hits on contact, holding chains lightning, and waiting resets the combo',()=>{
-  const game=newGame(),events=[]
-  const target=game.enemies[0]
-  target.x=0;target.z=-2.5
-  const step=(attack=false)=>update(game,1/60,{...idle,attack},[],(event,payload)=>events.push([event,payload]))
-  step(true)
-  assert.equal(target.hp,2)
-  for(let i=0;i<10;i++)step()
-  assert.equal(target.hp,1)
-  for(let i=0;i<41;i++)step(true)
-  assert.deepEqual(events.filter(([n])=>n==='swing').map(([,i])=>i),[0,1,2])
-  assert.equal(events.filter(([n])=>n==='thunder').length,1)
-  assert.equal(target.hp,0)
-  assert.equal(game.score,20)
-  for(let i=0;i<60;i++)step()
-  step(true)
-  assert.equal(game.hero.combo,0)
+test('the King rushes, throws, calls for help and can be staggered',()=>{
+  const g=newGame(3),[log,emit]=recorder()
+  g.completed=3;Object.assign(g.hero,{z:-119.5});run(g,idle,1,emit)
+  assert.ok(g.battle);assert.equal(count(log,'battle'),1)
+  const moves=new Set()
+  for(let i=0;i<60*60;i++) {g.hero.inv=9;if(i%600===0) Object.assign(g.hero,{x:i%1200?9:-9,z:-126});run(g,idle,1,emit);moves.add(g.boss.move);if(i===1500) g.boss.hp=g.boss.max*.5}
+  for(const move of ['rush','volley','summon']) assert.ok(moves.has(move),move)
+  assert.ok(living(g).length>1)
+  Object.assign(g.boss,{state:'roam',poise:0});harm(g,g.boss,250,emit)
+  assert.equal(g.boss.state,'stun')
+  harm(g,g.boss,9999,emit)
+  assert.ok(g.won);assert.equal(living(g).length,0)
 })
-test('swap to beam, zap at range and return to the sword',()=>{
- const g=newGame()
- tick(g,{...idle,swap:true,attack:true})
- assert.equal(g.hero.weapon,'beam')
- assert.equal(guards(g)[0].hp,1)
- tick(g,{...idle,swap:true})
- assert.equal(g.hero.weapon,'sword')
- assert.equal(g.hero.beam,0)
-})
-test('both waves gate the shrine and charged lightning only hits active enemies',()=>{
- const g=newGame()
- Object.assign(g.hero,{z:-9})
- tick(g,{...idle,charge:true},70)
- assert.ok(g.hero.stormCd>0)
- assert.equal(g.wave,1)
- assert.equal(g.score,40)
- assert.ok(g.waveDelay>0)
- Object.assign(g.hero,sites[0])
- tick(g,{...idle,attack:true},35)
- assert.equal(g.lesson,false)
- assert.equal(guards(g).length,2)
- tick(g,idle,55)
- assert.equal(g.waveDelay,0)
- assert.equal(g.lesson,false)
- tick(g,{...idle,attack:true},230)
- assert.equal(g.lesson,true)
- assert.equal(g.score,80)
-})
-test('tap charge releases a weaker strike and blast has a cooldown',()=>{
- const g=newGame()
- const events=[]
- const run=input=>update(g,1/60,{...idle,...input},[],(type,value)=>events.push([type,value]))
- run({charge:true});run({})
- for(let i=0;i<10;i++)run({})
- assert.ok(events.find(([t])=>t==='storm')[1].power<1)
- tick(g,idle,40)
- run({blast:true});run({blast:true})
- for(let i=0;i<52;i++)run({})
- assert.equal(events.filter(([t])=>t==='blast').length,1)
+test('every Blender clip is as long as the rules expect',()=>{
+  const clips=name=>{
+    const file=readFileSync(new URL('../src/cast/'+name+'.glb',import.meta.url)),length=file.readUInt32LE(12)
+    const gltf=JSON.parse(file.subarray(20,20+length))
+    return Object.fromEntries(gltf.animations.map(a=>[a.name,Math.max(...a.samplers.map(s=>gltf.accessors[s.input].max[0]))]))
+  }
+  const near=(have,want,name)=>assert.ok(Math.abs(have-want)<.03,name+' '+have+' vs '+want)
+  const veer=clips('veer')
+  for(const name of ['slash1','slash2','slash3','slash4','cut','slam','blast','dash','hurt','cast','death']) near(veer[name],HERO[name].time,name)
+  for(const type of ['imp','brute','caster','king']) {
+    const have=clips(type)
+    for(const name of ['spawn','hurt','death']) near(have[name],MOVES[type][name],type+' '+name)
+    for(const name of type==='king'?['attack','sweep','rush','volley','summon']:['attack']) near(have[name],MOVES[type][name].time,type+' '+name)
+  }
 })

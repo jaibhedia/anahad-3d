@@ -55,33 +55,56 @@ async function play(name,level,rate=1,delay=0) {
 
 export function cue(event,value) {
   switch(event) {
-    case 'swing':play(['slash','return','rush'][value],.68,value===2?.85:1);break
-    case 'hit':play('impact',.51,value.boss?.81:1.21);play('clang',.38);break
-    case 'beam':play('beam',.34,1.18);break
-    case 'cast':play('field',.32,1.63);break
-    case 'launch':play('rush',.53,.91);break
-    case 'release':play('slash',.48,.9);break
-    case 'blast':play('field',.43,1.45);play('thud',.49);break
-    case 'switch':play('clang',.39,1.4);break
-    case 'charging':play('field',.27,.83);play('zap',.18,1.35);break
-    case 'storm':
-      play('zap',.54,.87)
-      play('thud',.7,.68,.038)
-      play('chop',.39,.74,.115)
-      play('impact',.35,.6,.21)
+    case 'swing':play(['slash','return','rush','slash'][value],.68,[1.05,1.1,.95,.78][value]);if(value===3) play('rush',.4,.8,.12);break
+    case 'hit':
+      if(value.source==='beam') {play('impact',.22,1.7);break}
+      if(value.heavy) {play('thud',.62,1.05);play('impact',.55,.78);play('clang',.34,.8)}
+      else {play('impact',.55,1.1+Math.random()*.25);play('clang',.32,.95+Math.random()*.3)}
       break
-    case 'wave':play('field',.23,1.3);break
+    case 'spawn':play('field',.26,.7);break
+    case 'ambush':play('field',.4,.55);play('chop',.25,.6);break
+    case 'cleared':play('magic',.4,1.15);break
+    case 'cast':play('field',.3,1.7);break
+    case 'launch':play('beam',.42,1.25);play('rush',.4,1.1);break
+    case 'blast':play('thud',.6,1.05);play('zap',.34,1.35);break
+    case 'gather':play('field',.42,1.05);break
+    case 'beam':play('beam',.6,.72);play('field',.35,1.3);play('zap',.3,.8);break
+    case 'beamend':play('rush',.25,.7);break
+    case 'empty':play('chop',.2,1.7);break
+    case 'charging':play('field',.3,.83);play('zap',.16,1.35);break
+    case 'charged':play('zap',.4,1.5);play('clang',.4,1.5);break
+    case 'release':play('slash',.6,.8);play('rush',.45,.9);break
+    case 'crash':play('zap',.42,1.2);play('thud',.55);break
+    case 'slam':
+      play('zap',.62,.8)
+      play('thud',.85,.62)
+      play('chop',.42,.7,.05)
+      play('impact',.45,.55,.09)
+      break
+    case 'switch':play('clang',.39,1.4);break
     case 'thunder':play('zap',.39,1.26);play('thud',.4);break
+    case 'storm':play('zap',.54,.87);play('thud',.7,.68,.038);play('impact',.35,.6,.21);break
     case 'dash':play('rush',.58,1.18);break
-    case 'smash':play('chop',.49,value.boss?.63:.86);break
+    case 'perfect':play('magic',.5,1.5);play('return',.3,.6);break
+    case 'deflect':play('clang',.7,1.25);play('zap',.25,1.7);break
+    case 'block':play('clang',.5,.7);play('thud',.35,1.3);break
+    case 'orb':play('magic',.28,.62);break
+    case 'pop':play('field',.2,1.8);break
+    case 'smash':play('chop',.55,value.boss?.6:.82);play('thud',.5,value.boss?.7:1);break
+    case 'lash':play('return',.34,value.type==='imp'?1.4:.65);break
+    case 'roar':play('field',.5,.45);play('chop',.4,.45);break
+    case 'stagger':play('clang',.6,.6);play('magic',.35,.8);break
     case 'hurt':play('impact',.6,.73);break
-    case 'defeat':play('coins',.55);if(value.boss) play('magic',.63);break
+    case 'defeat':play('coins',.42);play('field',.24,.6);if(value.boss) play('magic',.63);break
     case 'treasure':play('coins',.75);break
+    case 'pickup':play('coins',.4,1.4);if(value.type==='heart') play('magic',.3,1.3);break
     case 'lesson':play('page',.65);break
     case 'unlock':play('magic',.55);break
+    case 'invoke':play('rush',.4,.75);break
     case 'power':
-      play(['magic','field','zap'][value],value===1?.32:.53)
-      if(value===2) play('thud',.64,.83)
+      play(['magic','field','zap'][value.i],value.i===1?.45:.6)
+      if(value.i===1) play('thud',.6,.7)
+      if(value.i===2) {play('thud',.8,.66);play('magic',.4,.9)}
       break
   }
 }

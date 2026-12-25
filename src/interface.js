@@ -1,5 +1,6 @@
 import {defs,icon} from './icons.js'
-import {guards,sites,arena,clamp,answer,CHARGE_TIME,WAVE_COUNT} from './journey.js'
+import {sites,arena,clamp} from './journey.js'
+import {answer,remaining,CHARGE_TIME,MAX_ENERGY,SHIELD_TIME,BLAZE_TIME,HERO} from './battle.js'
 
 const $=selector=>document.querySelector(selector)
 const stars=()=>'<i class="ornament"></i>'
@@ -11,7 +12,10 @@ export function buildUI(game,actions) {
       <div class="status">
         <div class="vitals">
           <div class="hearts" role="img">${icon('heart').repeat(5)}</div>
-          <div class="score">${icon('coin')}<strong id="points">0</strong><span>PTS</span></div>
+          <div class="tallies">
+            <div class="score">${icon('coin')}<strong id="points">0</strong><span>PTS</span></div>
+            <div class="prana" title="Prana powers the palm blast and beam"><i></i><span>PRANA</span></div>
+          </div>
         </div>
         <div class="portrait"><img src="${document.querySelector('link[rel=icon]').href}" alt="Veer"></div>
       </div>
@@ -45,9 +49,8 @@ export function buildUI(game,actions) {
       <div class="touch" id="joystick"><i></i></div>
       <div id="charge-meter" hidden><span>Thunder</span><i></i></div>
       <div class="specials">
-        <button id="swap" title="Switch sword and power beam (X)" aria-label="Switch to power beam">${icon('beam')}<span>Beam</span><kbd>X</kbd></button>
-        <button id="blast" title="Power blast (B)" aria-label="Power blast">${icon('blast')}<span>Blast</span><kbd>B</kbd></button>
-        <button id="charge" title="Hold F to charge yellow lightning" aria-label="Hold to charge lightning">${icon('bolt')}<span>Hold</span><kbd>F</kbd></button>
+        <button id="blast" title="Tap B for a palm blast, hold for the beam" aria-label="Palm blast. Hold for a beam">${icon('blast')}<span>Blast</span><kbd>B</kbd></button>
+        <button id="charge" title="Hold F to charge the sword, release to strike" aria-label="Hold to charge the sword">${icon('bolt')}<span>Charge</span><kbd>F</kbd></button>
       </div>
       <div class="actions">
         ${sites.map((s,i)=>`<button class="round power p${i} locked" data-power="${i}" aria-label="${s.power}">
@@ -55,6 +58,8 @@ export function buildUI(game,actions) {
         <button id="dash" class="round touch" aria-label="Dash">${icon('arrow')}</button>
         <button id="attack" class="round" title="Swing sword (Space)" aria-label="Swing sword">${icon('sword')}<kbd>Space</kbd></button>
       </div>
+      <div id="numbers" aria-hidden="true"></div>
+      <div id="combo" aria-hidden="true"><b></b><span>HITS</span></div>
       <div id="damage"></div>
     </div>
     <dialog aria-labelledby="panel-title" id="panel"></dialog>`
@@ -70,30 +75,39 @@ export function buildUI(game,actions) {
     message.classList.add('show')
     toastTimer=setTimeout(()=>message.classList.remove('show'),ms)
   }
-  function display(scene) {
+  // Damage numbers reuse a small set of elements.
+  const numbers=Array.from({length:14},()=>$('#numbers').appendChild(document.createElement('b')))
+  let nextNumber=0,hits=0,hitTimer=0
+  function number(at,value,style) {
+    if(at.behind) return
+    const el=numbers[nextNumber++%numbers.length],x=at.x+(nextNumber*37%46)-23
+    el.textContent=value;el.className=style
+    el.getAnimations().forEach(a=>a.cancel())
+    const place=(y,s)=>`translate(${x}px,${at.y+y}px) translate(-50%,-50%) scale(${s})`
+    el.animate(actions.reduced?[{opacity:1,transform:place(-20,1)},{opacity:0,transform:place(-20,1)}]:
+      [{opacity:1,transform:place(6,.5)},{opacity:1,transform:place(-24,1.35),offset:.16},{opacity:1,transform:place(-34,1),offset:.5},{opacity:0,transform:place(-62,.85)}],{duration:style==='heavy'?820:620,easing:'ease-out'})
+  }
+  function combo(reset) {
+    if(reset===0) {hits=0;$('#combo').classList.remove('show');return}
+    hits++;hitTimer=2.2
+    if(hits<3) return
+    const el=$('#combo')
+    el.classList.add('show');setText(el.querySelector('b'),hits)
+    if(!actions.reduced) el.querySelector('b').animate([{transform:'scale(1.45)'},{transform:'scale(1)'}],{duration:160})
+  }
+  function display(scene,dt=0) {
+    if(hits&&(hitTimer-=dt)<=0) combo(0)
     const {hero:h,completed:n,battle,boss}=g
-    const s=sites[n]||arena, remaining=guards(g).length
-    const key=[h.hp,n,battle,boss.hp,g.score,remaining,g.wave,!!g.waveDelay,h.weapon].join('-')
+    const s=sites[n]||arena,left=remaining(g)
+    const key=[h.hp,n,battle,boss.hp,g.score,left].join('-')
     if(key!==shown) {
       shown=key
       hearts.setAttribute('aria-label',h.hp+' of 5 hearts')
       Array.from(hearts.children).forEach((el,i)=>el.classList.toggle('lost',i>=h.hp))
       setText(score,g.score)
       setText(title,battle?'The Shadow King':s.name)
-      setText(task,battle?'Use your powers!':n===3?'Challenge the Shadow King':remaining?
-        g.waveDelay?'Next wave incoming!':'Wave '+(g.wave+1)+' / '+WAVE_COUNT+'  •  '+remaining+(remaining===1?' demon left':' demons left'):'Walk to the glowing shrine')
-      const beam=h.weapon==='beam',next=beam?'Sword':'Beam'
-      const swap=$('#swap'),attack=$('#attack')
-      if(swap.dataset.mode!==h.weapon) {
-        swap.dataset.mode=h.weapon
-        swap.querySelector('.icon').outerHTML=icon(beam?'sword':'beam')
-        setText(swap.querySelector('span'),next)
-        swap.setAttribute('aria-label','Switch to '+next)
-        attack.querySelector('.icon').outerHTML=icon(h.weapon)
-        attack.title=beam?'Fire power beam (Space)':'Swing sword (Space)'
-        attack.setAttribute('aria-label',attack.title)
-        attack.classList.toggle('beam-on',beam)
-      }
+      setText(task,battle?'Use your powers!':n===3?'Challenge the Shadow King':left?
+        left+(left===1?' demon left':' demons left'):'Walk to the glowing shrine')
       progress.forEach((p,i)=>{
         p.classList.toggle('done',i<n);p.classList.toggle('current',i===n)
       })
@@ -109,23 +123,31 @@ export function buildUI(game,actions) {
       const cd=h.cooldowns[i]
       b.classList.toggle('cooling',cd>0)
       setText(b.querySelector('small'),cd?Math.ceil(cd):'')
-      b.classList.toggle('active',i===1&&h.shield>0)
+      const active=[h.regen/8,h.shield/SHIELD_TIME,h.blaze/BLAZE_TIME][i]
+      b.classList.toggle('active',active>0)
+      b.style.setProperty('--left',active)
     })
+    $('.prana i').style.transform='scaleX('+(h.energy/MAX_ENERGY).toFixed(3)+')'
+    $('.prana').classList.toggle('low',h.energy<HERO.blast.cost)
     const meter=$('#charge-meter')
     meter.hidden=!h.charge
-    if(h.charge) meter.querySelector('i').style.transform='scaleX('+h.charge/CHARGE_TIME+')'
-    for(const [id,time,caption] of [['blast',h.blastCd,'Blast'],['charge',h.stormCd,'Hold']]) {
-      const el=$('#'+id)
-      el.classList.toggle('cooling',time>0)
-      setText(el.querySelector('span'),time>0?Math.ceil(time)+'s':caption)
+    const full=h.charge>=CHARGE_TIME
+    meter.classList.toggle('full',full)
+    if(h.charge) {
+      meter.querySelector('i').style.transform='scaleX('+Math.min(1,h.charge/CHARGE_TIME)+')'
+      setText(meter.querySelector('span'),full?'Release!':'Charging')
     }
-    $('#attack').classList.toggle('using',h.swing>.125||h.beam>.11)
+    $('#attack').classList.toggle('using',!!h.act?.name.startsWith('slash'))
+    $('#blast').classList.toggle('cooling',h.energy<HERO.blast.cost)
+    $('#blast').classList.toggle('using',!!h.beam)
     $('#dash').classList.toggle('cooling',h.recover>0)
     pointer.hidden=battle||dialog.open
     if(!pointer.hidden) {
       const m=scene.marker(g)
       const edge=m.behind||m.x<36||m.x>innerWidth-36||m.y>innerHeight*.82
       const type=edge?'arrow':m.enemy||n===3?'sword':'book'
+      // On screen demons are plain to see. Only point at the ones that are not.
+      pointer.style.visibility=m.enemy&&!edge?'hidden':''
       if(type!==lastMark) {
         $('#pointer-icon').innerHTML=icon(type)
         lastMark=type
@@ -235,21 +257,21 @@ export function buildUI(game,actions) {
     const moves=[
       ['Move','WASD or arrows','Left stick'],
       ['Look around','Drag or Q / E','Drag on the trail'],
-      ['Attack','Hold Space','Hold sword or beam'],
-      ['Dash','Shift','Tap the arrow'],
-      ['Switch weapon','X','Tap Beam or Sword'],
-      ['Power blast','B','Tap Blast'],
-      ['Thunder','Hold F, then release','Hold the lightning bolt'],
+      ['Sword combo','Hold Space or click','Hold the sword'],
+      ['Dash and dodge','Shift','Tap the arrow'],
+      ['Palm blast','B or right click','Tap Blast'],
+      ['Power beam','Hold B','Hold Blast'],
+      ['Thunder slam','Hold F, release when full','Hold Charge, then let go'],
       ['Powers','1 &nbsp; 2 &nbsp; 3','Tap a power'],
       ['Trail map','M','Tap the map']
     ]
     open(paused?'paused':'help',`
       ${heading('The Sun Temple',paused?'Game paused':'How to play')}
-      <p>Beat two waves of demons at each shrine. Read its story and answer a question to unlock a power. Take all three powers to the Shadow King!</p>
+      <p>Demons ambush the trail before each shrine. Beat them all, read the shrine’s story and answer a question to unlock a power. Take all three powers to the Shadow King!</p>
       <div class="guide">
         ${moves.map(([name,key,button])=>`<div><b>${name}</b>${touch?button:key}</div>`).join('')}
       </div>
-      <p class="mini">Every third sword strike calls down lightning. Dodge red circles and collect coins to heal.</p>
+      <p class="mini">The fourth sword strike calls down lightning. Red marks show where a demon will hit. Dash away at the last moment to slow time. Cut shadow orbs to send them back.</p>
       ${mainButton(paused?'Resume':'Back to menu')}
       ${paused?`<div class="pause-links">
         <button class="text-link" id="trail">Return to the trail</button>
@@ -270,7 +292,8 @@ export function buildUI(game,actions) {
   }
   $('#pause').onclick=pause;$('#map').onclick=map
   powers.forEach((b,i)=>b.onclick=()=>{actions.power(i); b.blur()})
-  return {display,lesson,pause,map,close,guide,confirmRestart,notify,
+  return {display,number,combo,lesson,pause,map,close,guide,confirmRestart,notify,
+    lowPrana(){ if(!actions.reduced) $('.prana').animate([{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'none'}],{duration:90,iterations:3}) },
     hurt(){ $('#damage').animate([{opacity:1},{opacity:0}],{duration:480}) },
     get paused(){return dialog.open||Boolean(actions.screen())},
     get modal(){return dialog.open},

@@ -1,10 +1,15 @@
-import {arena,clamp,newGame,sites} from './journey.js'
+import {arena,clamp,sites} from './journey.js'
+import {newGame} from './battle.js'
 import {cue} from './audio.js'
 
 // All camera tracks use world coordinates. The cast has its own poses so even
 // a finishing attack at the very edge of the arena can cut to the same shots.
 const {hero,boss}=newGame()
 const champion={...hero,x:0,z:arena.z,angle:2.86}
+// Demons in the scenes are puppets with their own ids and clocks.
+const actor=(id,type,x,z,angle,state='roam',t=0,extra={})=>({...boss,id,type,boss:type==='king',x,z,angle,state,t,speed:0,...extra})
+const king=(state='roam',t=0,extra={})=>actor(-10,'king',boss.x,boss.z,extra.angle??Math.PI,state,t,extra)
+const patrol=(k,facing)=>[actor(-1,'imp',-.4,-14.5,facing),actor(-2,'brute',5.2,-17.5,facing-.3),actor(-3,'caster',1.1,-18.6,facing+.1),actor(-4,'imp',7.2,-13.6,facing-.5)]
 const shrine=sites[0]
 function ease(k) {
   const u=clamp(k,0,1)
@@ -14,30 +19,30 @@ const films={
   intro:[
     {
       seconds:3.7, speaker:'Sun Temple Valley',line:'The Shadow King has stolen the temple’s light.',
-      camera:u=>({focus:arena,boss,dusk:1,eye:[9-8*u,12-8*u,-111-12*u],look:[0,6-2*u,-142],fov:45}),
-      at:2.45,effect(scene) {cue('thunder');scene.combat.thunder(boss);scene.combat.blast(boss)}
+      camera:(u,k)=>({focus:arena,demons:[k>.35?king('attack',(k-.35)*3.7,{move:'summon'}):king('roam',k)],dusk:1,eye:[9-8*u,12-8*u,-111-12*u],look:[0,6-2.4*u,-142],fov:45}),
+      at:2.25,effect(scene) {cue('thunder');scene.fx.thunder(boss);scene.fx.roar(boss)}
     },
     {
       seconds:3.9,speaker:'The forest shrine',line:'Three shrines guard the secret to bringing it back.',
-      camera:u=>({focus:shrine,guards:true,eye:[-1+5*u,3.1+1.5*u,-6-10*u],look:[3,2.45,-24],fov:46}),
-      at:2.6,effect(scene) {cue('unlock');scene.burst(shrine,0xffed54,38,2.4);scene.wave(shrine,0xffdf55,4)}
+      camera:(u,k)=>({focus:shrine,demons:patrol(k,Math.PI),eye:[-1+5*u,3.1+1.5*u,-6-10*u],look:[3,2.45,-24],fov:46}),
+      at:2.6,effect(scene) {cue('unlock');scene.fx.burst(shrine,0xffed54,38,3);scene.fx.wave(shrine,0xffdf55,5)}
     },
     {
       seconds:3.6,speaker:'Veer',line:'I’ll follow the trail and learn from all three!',
-      camera:u=>({hero:{...hero,angle:2.58+.34*u},guards:true,eye:[-3+3.6*u,1.2+.48*u,4.8-u],look:[0,1.55,0],fov:42}),
-      at:.32,effect() {cue('switch')}
+      camera:(u,k)=>({hero:{...hero,angle:2.58+.34*u,...(k>.3?{salute:1}:{})},eye:[-3+3.6*u,1.2+.48*u,4.8-u],look:[0,1.45,0],fov:42}),
+      at:1.2,effect(scene) {cue('switch');scene.fx.wave(hero,0xffd257,3)}
     }
   ],
   battle:[
     {
       seconds:3.35,speaker:'The Shadow King',line:'Three powers? Let’s see you use them!',
-      camera:u=>({focus:arena,boss,dusk:1,eye:[-3+4*u,1.2+.45*u,-122-6*u],look:[0,2.56,-136],fov:43}),
-      at:1.3,effect(scene) {cue('storm');scene.combat.thunder(boss);scene.wave(boss,0xc995ff,9)}
+      camera:(u,k)=>({focus:arena,demons:[k>.12?king('attack',(k-.12)*3.35,{move:'summon'}):king()],dusk:1,eye:[-3+4*u,1.2+.45*u,-121.5-5*u],look:[0,2.75,-136],fov:46}),
+      at:1.3,effect(scene) {cue('storm');scene.fx.thunder(boss);scene.fx.roar(boss)}
     },
     {
       seconds:2.95,speaker:'Veer',line:'I’ll dodge his strikes and use my powers!',
-      camera:u=>({hero:{...hero,z:-125},boss,eye:[2.8-u,2+1.4*u,-120-u],look:[-.65,1.8,-132],fov:48}),
-      at:.35,effect(scene) {cue('charging');scene.burst({x:0,z:-125},0xffd81b,22)}
+      camera:u=>({hero:{...hero,z:-125,...(u>.08?{salute:1}:{})},demons:[king()],eye:[2.8-u,2+1.4*u,-120-u],look:[-.65,1.8,-132],fov:48}),
+      at:.55,effect(scene) {cue('charging');scene.fx.burst({x:0,z:-125},0xffd81b,30)}
     }
   ],
   finale:[
@@ -45,19 +50,19 @@ const films={
       seconds:2.8,speaker:'The Shadow King',line:'Oh no! The light is too strong!',
       camera:(u,k)=>({
         focus:arena,eye:[-2.8+5*u,2+1.9*u,-126+3*u],look:[0,2.3,-136],fov:44,
-        boss:{...boss,scale:1-ease((k-.41)*2.9),angle:Math.PI+ease((k-.41)*2.9)*Math.PI*2},
+        demons:[k<.36?king('stun',k*2.8):king('dead',(k-.36)*2.8*1.35)],
         dusk:k<.43?1:0
       }),
       at:1.1,effect(scene) {
-        cue('storm');scene.combat.solar(boss,[boss]);scene.burst(boss,0xffba29,64,4.4)
+        cue('storm');scene.fx.power(2,boss,[{x:boss.x,z:boss.z,boss:true}]);scene.fx.burst(boss,0xffba29,64,5)
       }
     },
     {
       seconds:4.2,speaker:'Veer',line:'Look! The sun is shining over the valley again!',
-      camera:(u,k)=>({hero:{...champion,salute:ease((k-.08)*3)},radiance:ease((k-.32)*3.8),eye:[-2.8+4.3*u,1.7+2*u,-126+6*u],look:[0,1.86,-132],fov:46}),
+      camera:(u,k)=>({hero:{...champion,...(k>.05?{salute:1}:{})},radiance:ease((k-.32)*3.8),eye:[-2.8+4.3*u,1.7+2*u,-126+6*u],look:[0,1.86,-132],fov:46}),
       at:1.7,effect(scene) {
-        cue('unlock');scene.combat.solar(champion,[])
-        for(const x of [-2.6,2.6]) scene.burst({x,z:champion.z},0xffe24d,44,2.8)
+        cue('unlock');scene.fx.wave(champion,0xffd257,9)
+        for(const x of [-2.6,2.6]) scene.fx.burst({x,z:champion.z},0xffe24d,44,3)
       }
     }
   ]

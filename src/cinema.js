@@ -4,6 +4,7 @@ import {cue} from './audio.js'
 import {filmPlayer} from './films.js'
 import {icon} from './icons.js'
 import {sites,treasures} from './journey.js'
+import {totalDemons} from './battle.js'
 
 const $=selector=>document.querySelector(selector)
 const sunSeal=`<svg class="sun-seal" aria-hidden="true" viewBox="-146 -30 292 60">
@@ -75,7 +76,7 @@ export function buildCinema(game,scene,ui,{stop,restart,revive,reduced}) {
   }
   function enterGame() {
     show('','')
-    scene.render(game,clock,0,false)
+    scene.render(game,clock,0)
     ui.display(scene)
   }
   function begin() {
@@ -106,8 +107,7 @@ export function buildCinema(game,scene,ui,{stop,restart,revive,reduced}) {
     if(inProgress) $('#new-game').onclick=()=>ui.confirmRestart(begin)
   }
   function results(won) {
-    const defeated=game.enemies.filter(e=>!e.boss&&!e.hp).length
-    const stats=[['Shrines',game.completed,sites.length],['Demons',defeated,game.enemies.length-1],['Coins',game.coins.size,treasures.length]]
+    const stats=[['Shrines',game.completed,sites.length],['Demons',game.defeated,totalDemons],['Coins',game.coins.size,treasures.length]]
     show(won?'win':'dead',`
       <main class="menu-pane results">
         ${sunSeal}
@@ -115,7 +115,7 @@ export function buildCinema(game,scene,ui,{stop,restart,revive,reduced}) {
         <h1>${won?'The valley is free!':'Try again, Veer!'}</h1>
         <div class="total">${icon('coin')} <strong>${game.score}</strong> points</div>
         <div class="tally">${stats.map(([label,n,max])=>`<div><b>${n} / ${max}</b>${label}</div>`).join('')}</div>
-        <p>${won?'With the wisdom of all three shrines, you defeated the Shadow King!':'Your points and powers are safe. Dodge the red circles before a demon strikes.'}</p>
+        <p>${won?'With the wisdom of all three shrines, you defeated the Shadow King!':'Your points and powers are safe. Dash out of the red marks before a demon strikes.'}</p>
         <div class="menu-buttons">
           ${action(won?'Play again':game.completed?'Retry checkpoint':'Try again')}
           <button class="sub-action" id="to-menu">Main menu</button>
@@ -130,7 +130,7 @@ export function buildCinema(game,scene,ui,{stop,restart,revive,reduced}) {
     if(last==='finale') results(true)
     else {
       enterGame()
-      if(last==='battle') ui.notify('Dodge the red circle. Use your three powers!',3600)
+      if(last==='battle') ui.notify('Dodge the red marks. Use your three powers!',3600)
     }
   }
   function playFilm(name) {
@@ -154,7 +154,7 @@ export function buildCinema(game,scene,ui,{stop,restart,revive,reduced}) {
     const state=film.advance(dt,innerWidth/innerHeight)
     if(!state) return finishFilm()
     $('#film-track i').style.transform='scaleX('+state.progress+')'
-    scene.render(game,clock,Math.min(dt,.1),false,state.frame)
+    scene.render(game,clock,Math.min(dt,.1),state.frame)
   }
   function keydown(e) {
     const code=e.code

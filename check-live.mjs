@@ -1,15 +1,10 @@
 import { chromium } from 'playwright'
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
-import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { strict as assert } from 'node:assert'
 const options={args:['--enable-unsafe-swiftshader']}
-if (!existsSync(chromium.executablePath()) && process.platform==='darwin') {
-  const cache=join(homedir(),'Library/Caches/ms-playwright')
-  const shell=readdirSync(cache).filter(file=>file.startsWith('chromium_headless_shell-')).sort().pop()
-  if(shell) options.executablePath=join(cache,shell,'chrome-headless-shell-mac-arm64/chrome-headless-shell')
-}
+if (!existsSync(chromium.executablePath())) options.channel='chrome'
 const browser=await chromium.launch(options)
 const out=resolve('playwright-report')
 mkdirSync(out,{recursive:true})

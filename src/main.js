@@ -2,7 +2,8 @@ import {bindSound,cue} from './audio.js'
 import './style.css'
 import {loadCast} from './characters.js'
 import {createScene} from './scene.js'
-import {newGame,restartAtCheckpoint,update,usePower,guards,sites,treasures,WAVE_COUNT} from './journey.js'
+import {newGame,restartAtCheckpoint,update,usePower,living} from './battle.js'
+import {sites,treasures} from './journey.js'
 import {buildUI} from './interface.js'
 import {buildCinema} from './cinema.js'
 
@@ -11,7 +12,7 @@ const loading=document.querySelector('#loading')
 const game=newGame()
 const keys=new Set(),stick={x:0,y:0}
 let scene,ui,cinema,joystick,stickID,drag,attackHeld=false,attackPressed=false,dashPressed=false,elapsed=0,previous=0,lastLock=-5
-let chargeHeld=false,chargeTap=false,swap=false,blast=false
+let chargeHeld=false,chargeTap=false,blastHeld=false,blastTap=false,lastEmpty=-5
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 function stop() {
   keys.clear()
@@ -19,14 +20,17 @@ function stop() {
   if(joystick) joystick.firstElementChild.style.transform=''
   drag=stickID=null
   attackHeld=dashPressed=attackPressed=false
-  chargeHeld=chargeTap=swap=blast=false
-  game.hero.charge=0
+  chargeHeld=chargeTap=blastHeld=blastTap=false
+  game.hero.charge=0;game.hero.beam=null
 }
 function power(index) {
   if(!ui.paused && !game.won) usePower(game,index,onEvent)
 }
+const foeHeight={imp:1.9,brute:2.7,caster:2.5,king:3.6}
+// Let the last blow and the fall play out before the screen changes.
+let finaleIn=0,downIn=0
 function onEvent(type,value) {
-  const h=game.hero
+  const h=game.hero,{fx}=scene
   cue(type,value)
   switch(type) {
     case 'message':ui.notify(value);break
@@ -36,43 +40,49 @@ function onEvent(type,value) {
         lastLock=elapsed
       }
       break
-    case 'battle':
-      cinema.playFilm('battle')
-      break
-    case 'hurt':
-      if(!reduced) ui.hurt()
-      if(h.hp===0) cinema.results(false)
+    case 'empty':if(elapsed-lastEmpty>1.4) {ui.notify('Out of prana! Sword hits refill it.',1100);lastEmpty=elapsed} ui.lowPrana();break
+    case 'battle':cinema.playFilm('battle');break
+    case 'ambush':ui.notify('Demons! Clear them to open the '+sites[value].name+'.',1900);break
+    case 'spawn':fx.gate(value);break
+    case 'swing':fx.swing(h,value);break
+    case 'hit':
+      fx.hit(value)
+      ui.number(scene.project(value.e,foeHeight[value.e.type]),value.damage,value.heavy?'heavy':value.source==='beam'?'small':'')
+      ui.combo()
       break
     case 'defeat':
-      scene.burst(value,0xffce25,32)
-      if(game.won) cinema.playFilm('finale')
-      else if(guards(game).length===0 && game.wave===WAVE_COUNT-1 && game.completed<3) ui.notify('+20 points! Head to the '+sites[game.completed].name+'.')
-      else ui.notify('+20 points!',950)
+      fx.defeat(value)
+      if(game.won) finaleIn=1.5
       break
-    case 'charging':break
-    case 'storm':scene.combat.storm(h,value);scene.wave(h,0xffdf16,8+12*value.power);break
-    case 'switch':ui.notify(value==='beam'?'Power beam ready!':'Sword ready!',850);break
-    case 'blast':scene.combat.blast(value);scene.wave(value,0xc486ff,5.3);break
-    case 'incoming':ui.notify('Wave '+value+' at the glowing gates!',1350);break
-    case 'spawn':scene.burst(value,0xc079ff,13);break
-    case 'wave':ui.notify('Wave '+value+' of '+WAVE_COUNT,900);break
+    case 'cleared':ui.notify('The path is clear! Walk to the '+sites[value].name+'.',2400);break
+    case 'hurt':
+      fx.hurt(h);ui.combo(0)
+      if(!reduced) ui.hurt()
+      break
+    case 'down':downIn=1.5;break
+    case 'block':fx.block(value,h);break
+    case 'perfect':fx.perfect(value);ui.notify('Perfect dodge!',800);break
+    case 'deflect':fx.deflect(value);break
+    case 'dash':fx.dash(h);break
+    case 'crash':fx.crash(value);break
+    case 'slam':fx.slam(value,living(game).filter(e=>Math.hypot(e.x-h.x,e.z-h.z)<8.5));break
+    case 'charged':fx.charged(h);break
+    case 'release':fx.release(h);break
+    case 'launch':fx.launch(value);break
+    case 'blast':fx.blast(value);break
+    case 'orb':case 'fizzle':case 'pop':fx.pop(value);break
+    case 'smash':fx.smash(value);break
+    case 'lash':fx.lash(value);break
+    case 'roar':fx.roar(value);ui.notify('The King calls for help!',1300);break
+    case 'stagger':fx.stagger(value);ui.notify('He is dazed! Strike now!',1500);break
+    case 'invoke':fx.invoke(h);break
+    case 'power':fx.power(value.i,h,value.struck);ui.notify(sites[value.i].power+'!',930);break
+    case 'pickup':fx.pickup(value,value.type==='heart'?0xff4a5a:0x4fe0ff);break
     case 'lesson':ui.lesson();break
     case 'treasure':
-      scene.burst(treasures[value],0xffcb24)
+      fx.burst(treasures[value],0xffcb24)
       ui.notify('+10 points!',900)
       break
-    case 'dash':scene.combat.dash(h);break
-    case 'thunder':scene.combat.thunder(value);break
-    case 'smash':scene.wave(value,0xf84939,value.boss?5.4:2.6);break
-    case 'power':{
-      if(game.won) break
-      const color=[0x86fd68,0x6afaff,0xffda29][value]
-      if(value===2) scene.combat.solar(h,game.enemies.filter(e=>e.hit>0&&e.hp>0))
-      scene.burst(h,color,36,4);scene.wave(h,color,[3,10,24][value])
-      if(!game.won) ui.notify(sites[value].power+'!',930)
-      break
-    }
-    case 'hit':scene.combat.impact(value,h.combo);break
   }
 }
 function bindInput() {
@@ -90,10 +100,9 @@ function bindInput() {
     if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault()
     if(e.repeat) return
     keys.add(e.code)
-    if(e.code==='Space') attackPressed=true
-    if(e.code==='KeyX') swap=true
-    if(e.code==='KeyB') blast=true
-    if(e.code==='KeyF') chargeTap=true
+    if(e.code==='Space'||e.code==='KeyJ') attackPressed=true
+    if(e.code==='KeyB'||e.code==='KeyK') blastTap=true
+    if(e.code==='KeyF'||e.code==='KeyL') chargeTap=true
     if(e.key==='Shift') dashPressed=true
     if(e.code==='KeyR') scene.reset()
     if(['Digit1','Digit2','Digit3'].includes(e.code)) power(+e.key-1)
@@ -105,8 +114,10 @@ function bindInput() {
     if(document.hidden && !ui.paused) ui.pause()
   })
   canvas.addEventListener('pointerdown',e=>{
-    if(drag||ui.paused) return
+    if(ui.paused) return
     document.activeElement?.blur()
+    if(e.button===2) {blastTap=blastHeld=true;return}
+    if(drag) return
     drag={id:e.pointerId,start:e.clientX,x:e.clientX,moved:false}
     canvas.setPointerCapture(e.pointerId)
   })
@@ -117,13 +128,20 @@ function bindInput() {
     drag.x=e.clientX
   })
   canvas.addEventListener('pointerup',e=>{
-    if(drag?.id!==e.pointerId) return
+    if(drag?.id!==e.pointerId||e.button===2) return
     if(!drag.moved) attackPressed=true
     drag=null
   })
   canvas.addEventListener('pointercancel',()=>drag=null)
-  document.querySelector('#swap').onclick=e=>{swap=true;e.currentTarget.blur()}
-  document.querySelector('#blast').onclick=e=>{blast=true;e.currentTarget.blur()}
+  canvas.addEventListener('contextmenu',e=>e.preventDefault())
+  window.addEventListener('pointerup',e=>{if(e.button===2) blastHeld=false})
+  const palm=document.querySelector('#blast')
+  palm.onpointerdown=e=>{
+    palm.setPointerCapture(e.pointerId)
+    blastTap=blastHeld=true
+  }
+  palm.onlostpointercapture=()=>blastHeld=false
+  palm.onclick=e=>{if(!e.detail) blastTap=true;palm.blur()}
   const charge=document.querySelector('#charge')
   charge.onpointerdown=e=>{
     charge.setPointerCapture(e.pointerId)
@@ -162,11 +180,13 @@ function step(dt) {
   const vert=stick.y+(keys.has('KeyS')||keys.has('ArrowDown'))-(keys.has('KeyW')||keys.has('ArrowUp'))
   const len=Math.max(1,Math.hypot(horiz,vert)),c=Math.cos(scene.yaw),s=Math.sin(scene.yaw)
   const x=(horiz*c+vert*s)/len,z=(vert*c-horiz*s)/len
-  const input={x,z,swap,blast,charge:chargeTap||chargeHeld||keys.has('KeyF'),dash:dashPressed,tap:attackPressed,attack:attackPressed||attackHeld||keys.has('Space')}
+  const input={x,z,dash:dashPressed,tap:attackPressed,attack:attackHeld||keys.has('Space')||keys.has('KeyJ'),
+    charge:chargeTap||chargeHeld||keys.has('KeyF')||keys.has('KeyL'),blastTap,blast:blastHeld||keys.has('KeyB')||keys.has('KeyK')}
   update(game,dt,input,scene.obstacles,onEvent)
-  chargeTap=swap=blast=false
-  attackPressed=dashPressed=false
-  return Math.hypot(x,z)>.04
+  chargeTap=blastTap=attackPressed=dashPressed=false
+  if(finaleIn>0&&(finaleIn-=dt)<=0) cinema.playFilm('finale')
+  if(downIn>0&&(downIn-=dt)<=0) cinema.results(false)
+  return game.dt
 }
 function tick(now) {
   const delta=Math.max(0,(now-previous)*.001)
@@ -174,13 +194,13 @@ function tick(now) {
   previous=now
   if(cinema.kind&&!ui.modal&&!document.hidden) cinema.draw(delta)
   else if(!ui.paused) {
-    let running=false
+    let simulated=0
     const steps=Math.ceil(dt*60)||1
-    for(let i=0;i<steps&&!ui.paused;i++) running=step(dt/steps)
+    for(let i=0;i<steps&&!ui.paused;i++) simulated+=step(dt/steps)
     elapsed+=dt
     if(!cinema.kind) {
-      scene.render(game,elapsed,dt,running)
-      ui.display(scene)
+      scene.render(game,elapsed,dt,null,simulated)
+      ui.display(scene,dt)
     }
   }
   requestAnimationFrame(tick)
@@ -190,15 +210,16 @@ async function start() {
   scene=createScene(canvas,game)
   const actions={
     stop,power,reduced,screen:()=>cinema?.kind||'',home:()=>cinema.home(true),
-    celebrate:()=>{cue('unlock');scene.reset();scene.burst(game.hero,0xffcf19,33)},
-    restart(){ Object.assign(game,newGame());scene.reset();lastLock=-5 },
-    revive(){ restartAtCheckpoint(game);scene.reset();ui.notify('Back on the trail!',1100) }
+    celebrate:()=>{cue('unlock');scene.reset();scene.fx.burst(game.hero,0xffcf19,40)},
+    restart(){ Object.assign(game,newGame());scene.reset();lastLock=lastEmpty=-5;finaleIn=downIn=0;ui?.combo(0) },
+    revive(){ restartAtCheckpoint(game);scene.reset();finaleIn=downIn=0;ui.combo(0);ui.notify('Back on the trail!',1100) }
   }
   ui=buildUI(game,actions)
   cinema=buildCinema(game,scene,ui,actions)
   bindSound(document.querySelector('#sound'))
   bindInput()
-  scene.render(game,0,0,false)
+  scene.warm(game)
+  scene.render(game,0,0)
   ui.display(scene)
   cinema.home()
   loading.remove()

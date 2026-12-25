@@ -1,9 +1,10 @@
-import {combatEffects,flyingBlast} from './combat.js'
+import {createEffects} from './combat.js'
 import * as T from 'three'
 import {makeHero,makeDemon} from './characters.js'
 import {buildWorld} from './world.js'
-import {ground,sites,arena,guards,distance,activeEnemy} from './journey.js'
-import {rand,PI,basic,glow,group} from './art.js'
+import {ground,sites,arena,distance} from './journey.js'
+import {living,remaining} from './battle.js'
+import {PI,basic,glow,group} from './art.js'
 
 // The temple's sun emblem unfolds behind Veer as the light returns.
 function sunWheel(scene) {
@@ -66,19 +67,19 @@ export function createScene(canvas,game) {
        }`)
   }
   scene.traverse(m=>{ if(m.isInstancedMesh && m.castShadow && m.geometry.attributes.position.count>9) m.material=scenery })
-  const combat=combatEffects(scene,matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const player=makeHero(scene),orb=flyingBlast(scene)
-  const gates=Array.from({length:4},()=>{
-    const root=group(scene)
-    for(const r of [1.1,1.28]) {
-      const ring=new T.Mesh(new T.RingGeometry(r-.074,r,40),basic(0xc476ff,{side:T.DoubleSide}))
-      ring.rotation.x=-PI/2;root.add(ring)
-    }
-    glow(root,0,.62,0,0xbe4dff,3.8)
-    return root
-  })
-  const foes=game.enemies.map((e,i)=>makeDemon(scene,e.boss,i))
-  const fx=[],projected=new T.Vector3()
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+  const fx=createEffects(scene,reduced),player=makeHero(scene)
+  // Demon bodies are recycled. The first few of each kind are built before play starts.
+  const bodies=[],cast=new Map()
+  function body(type) {
+    let b=bodies.find(b=>b.type===type&&!b.busy)
+    if(!b) bodies.push(b=makeDemon(scene,type))
+    b.busy=true
+    return b
+  }
+  for(const [type,count] of [['imp',6],['brute',3],['caster',3],['king',1]]) Array.from({length:count},()=>body(type)).forEach(b=>b.release())
+  const projected=new T.Vector3(),lens=new T.Vector3(),pull=new T.Vector3()
+  let settled=false,wide=0
   let yaw=0,pitch=0,pxRatio=1
   function resize() {
     pxRatio=Math.min(window.devicePixelRatio,1.45,Math.sqrt((low?395000:1750000)/(innerWidth*innerHeight)))
@@ -89,94 +90,58 @@ export function createScene(canvas,game) {
     camera.updateProjectionMatrix()
   }
   window.addEventListener('resize',resize);resize()
-  function burst(pos,color,count=15,r=2.1) {
-    const geo=new T.BufferGeometry(),coord=[],velocity=[]
-    for(let i=0;i<count;i++){
-      const a=rand(0,2*PI),s=rand(1,r*1.7)
-      coord.push(0,0,0);velocity.push(Math.cos(a)*s,rand(.4,5.3),Math.sin(a)*s)
-    }
-    geo.setAttribute('position',new T.Float32BufferAttribute(coord,3))
-    const mesh=new T.Points(geo,new T.PointsMaterial({color,size:.139,transparent:true}))
-    mesh.position.set(pos.x,ground(pos.x,pos.z)+1,pos.z)
-    mesh.frustumCulled=false
-    scene.add(mesh)
-    fx.push({mesh,velocity,time:0})
-  }
-  function wave(pos,color,r) {
-    const mesh=new T.Mesh(new T.RingGeometry(.83,1,56),basic(color,{side:T.DoubleSide,transparent:true,depthWrite:false}))
-    mesh.rotation.x=-PI/2;mesh.position.set(pos.x,ground(pos.x,pos.z)+.24,pos.z)
-    scene.add(mesh);fx.push({mesh,time:0,r})
-  }
-  function effects(dt) {
-    for(let i=fx.length-1;i>=0;i--) {
-      const effect=fx[i],{mesh,velocity,r}=effect,t=effect.time+=dt
-      if(t>.57) {
-        scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose()
-        fx.splice(i,1)
-        continue
-      }
-      mesh.material.opacity=1-t/.57
-      if(velocity) {
-        const pos=mesh.geometry.attributes.position
-        for(let k=0;k<pos.count;k++) pos.setXYZ(k,velocity[k*3]*t,velocity[k*3+1]*t-7*t*t,velocity[k*3+2]*t)
-        pos.needsUpdate=true
-      } else mesh.scale.setScalar(.18+r*Math.sin(t*2.75))
-    }
-  }
-  function render(g,t,dt,running,shot) {
-    if(!low&&dt>0){
-      slowFrames=dt>.049?slowFrames+1:Math.max(0,slowFrames-1)
+  function render(g,t,real,shot,simulated=real) {
+    if(!low&&real>0){
+      slowFrames=real>.049?slowFrames+1:Math.max(0,slowFrames-1)
       if(slowFrames>=8) {
         low=true
         renderer.shadowMap.enabled=false
         resize()
       }
     }
+    // Hit stop and slow motion scale the bodies and effects, never the camera.
+    const dt=shot?real:simulated
     // The director supplies stand-ins, leaving live positions and combat timers untouched.
     const h=shot?.hero||g.hero,py=ground(h.x,h.z)
+    const demons=shot?shot.demons||[]:g.enemies
     player.root.visible=!shot||!!shot.hero
     player.root.position.set(h.x,py+.014,h.z)
-    player.root.rotation.y=h.angle
-    if(player.root.visible) player.animate(h,t,dt,running)
-    foes.forEach(({root,animate},i)=>{
-      const actor=g.enemies[i]
-      const e=shot&&actor.boss?shot.boss:actor
-      root.visible=shot?(actor.boss?!!e:shot.guards&&activeEnemy(g,e)):activeEnemy(g,e)
-      if(!root.visible) return
-      if(e.boss) root.scale.setScalar(2.23*(e.scale??1))
-      root.position.set(e.x,ground(e.x,e.z)+.04,e.z)
-      root.rotation.y=e.angle
-      animate(e,t,camera)
-    })
-    orb(shot?null:g.orb,t)
-    const arriving=!shot&&g.waveDelay>0?guards(g):[]
-    gates.forEach((ring,i)=>{
-      const e=arriving[i]
-      ring.visible=!!e
-      if(!e) return
-      ring.position.set(e.x,ground(e.x,e.z)+.13,e.z)
-      ring.scale.setScalar(.84+.16*Math.sin(t*12))
-    })
-    camera.rotation.order='YXZ'
-    const fov=shot?.fov??(camera.aspect<1?66:52)
-    if(camera.fov!==fov) {
-      camera.fov=fov
-      camera.updateProjectionMatrix()
+    if(player.root.visible) player.animate(h,t,dt,demons.filter(e=>e.hp>0))
+    for(const [id,b] of cast) if(!demons.some(e=>e.id===id&&e.type===b.type)) {b.release();cast.delete(id)}
+    for(const e of demons) {
+      if(!cast.has(e.id)) cast.set(e.id,body(e.type))
+      cast.get(e.id).animate(e,t,dt,camera,ground(e.x,e.z)+.03)
     }
+    camera.rotation.order='YXZ'
+    let fov=shot?.fov??(camera.aspect<1?66:52)
     if(shot) {
       camera.position.set(...shot.eye)
       camera.lookAt(...shot.look)
       focusDepth.value=0
+      settled=false
     } else {
-      // Pull the view up during combat so enemies stay visible behind the hero.
-      const danger=g.enemies.some(e=>activeEnemy(g,e) && distance(e,h)<6)
-      const extra=g.battle?.43:danger?.243:0
-      pitch+=(extra-pitch)*(1-Math.exp(-dt*4))
-      const dist=camera.aspect<1?7.29:9.27
+      // Follow smoothly, lean towards the fight and rise so that demons stay in view.
+      const near=living(g).filter(e=>distance(e,h)<12)
+      pull.set(0,0,0)
+      for(const e of near) pull.x+=(e.x-h.x)/near.length,pull.z+=(e.z-h.z)/near.length
+      pull.multiplyScalar(.2).clampLength(0,1.9)
+      if(!settled||lens.distanceTo(pull.clone().add(player.root.position))>9) {lens.copy(player.root.position).add(pull);settled=true}
+      const follow=1-Math.exp(-real*9)
+      lens.x+=(h.x+pull.x-lens.x)*follow;lens.y+=(py-lens.y)*follow;lens.z+=(h.z+pull.z-lens.z)*follow
+      wide+=((g.battle?1.5:Math.min(1,near.length/3))-wide)*(1-Math.exp(-real*2.5))
+      const extra=g.battle?.36:near.length?.225:0
+      pitch+=(extra-pitch)*(1-Math.exp(-real*3.5))
+      const dist=(camera.aspect<1?7.9:9.4)+wide*1.25
       const zOffset=dist+Math.sin(pitch)*2
-      camera.position.set(h.x+Math.sin(yaw)*zOffset,py+4.05+pitch*12,h.z+Math.cos(yaw)*zOffset)
-      camera.rotation.set(-.194-pitch,yaw,0)
+      camera.position.set(lens.x+Math.sin(yaw)*zOffset,lens.y+4.05+pitch*12+wide*.35,lens.z+Math.cos(yaw)*zOffset)
+      camera.rotation.set(-.194-pitch*.93,yaw,0)
       focusDepth.value=Math.hypot(zOffset,camera.position.y-py-1.27)
+    }
+    const kick=fx.animate(g,player,dt,real,t,camera,shot)
+    if(!reduced&&!shot) fov+=kick*5
+    if(Math.abs(camera.fov-fov)>.01) {
+      camera.fov=fov
+      camera.updateProjectionMatrix()
     }
     const focus=shot?.focus||h
     wheel.visible=!!shot?.radiance
@@ -192,10 +157,8 @@ export function createScene(canvas,game) {
     const target=sun.target.position
     target.set(Math.round(focus.x),0,Math.round(focus.z)-8)
     sun.position.copy(target).add(new T.Vector3(-30,48,18))
-    combat.animate(dt,camera)
     camera.updateMatrixWorld()
     world.animate(shot?{...g,hero:focus}:g,t,camera,low)
-    effects(dt)
     renderer.render(scene,camera)
   }
   function project(loc,height) {
@@ -203,30 +166,37 @@ export function createScene(canvas,game) {
     const behind=projected.z>1
     return {x:(1+projected.x*(behind?-3:1))*.5*innerWidth,y:(1-projected.y)*.5*innerHeight,behind}
   }
+  // Point at the shrine, unless the last demons of an ambush are out of sight.
   function marker(g) {
     const {hero:h}=g
     let site=sites[g.completed]||arena,enemy=false
-    const remaining=guards(g)
-    if(remaining.length && !g.waveDelay && (distance(h,site)<10||h.z<site.z||remaining.every(e=>e.z>h.z+2))) {
-      site=remaining.sort((a,b)=>distance(a,h)-distance(b,h))[0]
-      enemy=true
+    if(g.engaged&&remaining(g)) {
+      const foe=living(g).sort((a,b)=>distance(a,h)-distance(b,h))[0]
+      if(foe) {site=foe;enemy=true}
     }
     const dx=site.x-h.x,dz=site.z-h.z
     const direction=Math.atan2(dz,dx)+yaw
-    return {...project(site,enemy?2.6:5.7),d:Math.ceil(distance(h,site)),enemy,direction}
+    return {...project(site,enemy?({imp:2.5,brute:3.3,caster:3.2}[site.type]||4.9):5.7),d:Math.ceil(distance(h,site)),enemy,direction}
   }
-  return {render,combat,obstacles:world.obstacles,wave,burst,project,marker,
+  // Compile every effect up front so that the first blast does not stutter.
+  function warm(g) {
+    const p={x:0,z:-2,angle:0,r:2},e={...g.boss,id:-1}
+    fx.slam(p,[e]);fx.blast(p);fx.gate(e);fx.power(2,p,[p]);fx.power(0,p,[]);fx.hit({e,damage:40,heavy:true,angle:0,source:'sword',x:0,z:-2})
+    fx.animate(g,player,.12,.12,0,camera)
+    for(const b of bodies) b.root.visible=true
+    renderer.compile(scene,camera)
+    render(g,0,0,{hero:g.hero,demons:[],eye:[0,3,6],look:[0,1,0]})
+    for(const b of bodies) if(!b.busy) b.root.visible=false
+    fx.clear()
+  }
+  return {render,warm,fx,obstacles:world.obstacles,project,marker,
     rotate(delta){ yaw+=delta },
     reset(){
-      yaw=0
-      pitch=0
-      combat.clear()
-      for(const effect of fx) {
-        scene.remove(effect.mesh)
-        effect.mesh.geometry.dispose()
-        effect.mesh.material.dispose()
-      }
-      fx.length=0
+      yaw=pitch=wide=0
+      settled=false
+      fx.clear();player.reset()
+      for(const b of cast.values()) b.release()
+      cast.clear()
     },
     get yaw(){return yaw},
   }

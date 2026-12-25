@@ -1,0 +1,26 @@
+{
+  "hero": {
+    "slash1": {"time":0.38,"contact":0.11,"end":0.19,"chain":0.24,"reach":2.7,"arc":1.35,"damage":10,"push":1.5,"stop":0.05},
+    "slash2": {"time":0.38,"contact":0.11,"end":0.19,"chain":0.24,"reach":2.7,"arc":1.35,"damage":10,"push":1.5,"stop":0.05},
+    "slash3": {"time":0.52,"contact":0.13,"end":0.31,"chain":0.36,"reach":3.0,"arc":3.15,"damage":15,"push":2.6,"stop":0.07},
+    "slash4": {"time":0.74,"contact":0.31,"end":0.36,"chain":0.6,"reach":3.9,"arc":1.3,"damage":32,"push":5.5,"stop":0.12},
+    "cut":    {"time":0.56,"contact":0.06,"end":0.28,"chain":0.42,"reach":2.8,"arc":2.4,"damage":34,"push":4,"stop":0.07},
+    "slam":   {"time":0.98,"contact":0.46,"end":0.5,"chain":0.8,"reach":7.5,"arc":3.15,"damage":75,"push":7,"stop":0.16},
+    "blast":  {"time":0.34,"contact":0.1,"damage":22,"radius":2.5,"push":3.2,"cost":18},
+    "beam":   {"windup":0.42,"tick":0.09,"damage":9,"width":1.15,"range":17,"drain":34,"cost":25},
+    "dash":   {"time":0.34},
+    "hurt":   {"time":0.36},
+    "cast":   {"time":0.8,"contact":0.34},
+    "death":  {"time":1.3}
+  },
+  "imp":    {"hp":30, "speed":5.4,"radius":0.55,"range":3.1,"score":20,"spawn":0.8,"attack":{"time":0.95,"contact":0.52,"end":0.68,"reach":1.75,"lunge":4.2},"hurt":0.42,"death":0.8},
+  "brute":  {"hp":95, "speed":2.7,"radius":0.95,"range":3.0,"score":50,"spawn":1.0,"attack":{"time":1.55,"contact":0.92,"end":0.96,"reach":3.3,"lunge":0.7},"hurt":0.5,"death":1.1},
+  "caster": {"hp":26, "speed":3.4,"radius":0.6,"range":11,"score":30,"spawn":0.9,"attack":{"time":1.25,"contact":0.74,"end":0.76,"reach":0,"lunge":0},"hurt":0.42,"death":0.9},
+  "king":   {"hp":850,"speed":3.3,"radius":1.45,"range":4.6,"score":250,"spawn":1.2,
+    "attack":{"time":1.5,"contact":0.9,"end":0.95,"reach":5.2,"lunge":1.2},
+    "sweep":{"time":1.25,"contact":0.62,"end":0.82,"reach":4.6,"lunge":2.4},
+    "rush":{"time":1.7,"contact":0.72,"end":1.25,"reach":2.3,"lunge":13},
+    "volley":{"time":1.6,"contact":0.8,"end":1.2,"reach":0,"lunge":0},
+    "summon":{"time":1.7,"contact":0.9,"end":0.95,"reach":0,"lunge":0},
+    "hurt":0.7,"death":1.8}
+}

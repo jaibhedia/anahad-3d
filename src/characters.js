@@ -1,159 +1,123 @@
 import * as T from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import castUrl from './cast.glb?url&inline'
-import {swordMotion,weaponEffects} from './combat.js'
-import {clamp,strikes} from './journey.js'
-import {group,glow,basic,shadow,PI,TAU} from './art.js'
+import {Figure,loadCast,traceBlade} from './figure.js'
+import {SwordTrail,ghostPaint} from './combat.js'
+import {HERO,MOVES} from './battle.js'
+import {clamp,distance} from './journey.js'
+import {group,basic,shadow,PI} from './art.js'
+export {loadCast}
 
-let cast
-export async function loadCast() {
-  cast=(await new GLTFLoader().loadAsync(castUrl)).scene
-  // One shared vertex-paint material keeps cloned guards inexpensive.
-  const paint=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
-  cast.traverse(part=>{
-    if(!part.isMesh) return
-    part.material=paint
-    part.castShadow=part.receiveShadow=true
-  })
-}
-function actor(scene,name) {
-  const root=group(scene),body=cast.getObjectByName(name).clone()
-  body.position.set(0,0,0)
-  root.add(body)
-  return {root,body,part:key=>body.getObjectByName(key)}
-}
-const down=new T.Vector3(0,-1,0)
-function armRig(part,side) {
-  const prefix=side===1?'R':'L',upper=part(prefix+'Upper'),lower=part(prefix+'Wrist')
-  const start=upper.position,elbow=new T.Vector3(),axis=new T.Vector3(),bend=new T.Vector3()
-  return hand=>{
-    axis.subVectors(hand,start)
-    const length=clamp(axis.length(),.12,.78)
-    axis.normalize()
-    bend.set(side*.48,-.66,.7)
-    bend.addScaledVector(axis,-bend.dot(axis)).normalize()
-    const along=(length*length+.41**2-.376**2)/(length*2)
-    elbow.copy(start).addScaledVector(axis,along).addScaledVector(bend,Math.sqrt(.41**2-along**2))
-    upper.quaternion.setFromUnitVectors(down,axis.subVectors(elbow,start).normalize())
-    lower.position.copy(elbow)
-    lower.quaternion.setFromUnitVectors(down,axis.subVectors(hand,elbow).normalize())
-  }
-}
-function legRig(part,side) {
-  const prefix=side===1?'R':'L',leg=part(prefix+'Thigh'),boot=part(prefix+'Boot')
-  leg.add(boot)
-  boot.position.set(0,-.442,0)
-  return (walk,lunge)=>{
-    leg.rotation.x=side*(walk*.81+lunge*.39)
-    leg.rotation.z=side*(.086+lunge*.09)
-    boot.rotation.x=-Math.max(0,side*walk)*.76-.25*lunge
-  }
-}
-function scarf(body) {
-  return [0,1].map(i=>{
-    const geo=new T.PlaneGeometry(1,1,14,1)
-    const m=new T.Mesh(geo,new T.MeshLambertMaterial({color:i?0xc31725:0xff3826,side:T.DoubleSide}))
-    m.position.set(-.185,1.61,.29)
-    m.frustumCulled=false
-    body.add(m)
-    return (t,wind)=>{
-      const p=geo.attributes.position
-      for(let j=0;j<p.count;j++) {
-        const f=j%15/14,side=j<15?1:-1
-        p.setXYZ(j,-f*(i?.91:1.29)+side*f*.064,
-          Math.sin(f*6-t*5+i*.67)*f*.139+side*(i?.079:.12)-f*(i?.55:.32)+f*wind*.35,
-          .61*f+.084*Math.sin(f*7-t*4)+i*.09+f*wind*.78)
-      }
-      p.needsUpdate=true;geo.computeVertexNormals()
-    }
-  })
-}
+const SWINGS=['slash1','slash2','slash3','slash4','cut','slam']
 export function makeHero(scene) {
-  const {root,body,part}=actor(scene,'Veer')
-  const face=part('VeerFace'),blade=part('Astra'),chest=part('Tunic')
-  const left=armRig(part,-1),right=armRig(part,1)
-  const legs=[legRig(part,-1),legRig(part,1)]
-  const tails=scarf(body),swing=swordMotion(body,blade),magic=weaponEffects(root)
-  const hand=new T.Vector3(),palm=new T.Vector3(),aim=new T.Vector3()
-  const castGlow=glow(body,0,0,0,0xc75bff,1.55)
-  const shield=new T.Mesh(new T.IcosahedronGeometry(1.68,2),basic(0x45efff,{transparent:true,wireframe:true,opacity:.34}))
-  shield.position.y=1.38;root.add(shield)
-  const healing=Array.from({length:8},()=>glow(root,0,0,0,0x58ff43,.96,.94))
-  shadow(root,.72)
-  let stride=0
-  return {root,animate(h,t,dt,running) {
-    const k=h.swing?1-h.swing/strikes[h.combo].duration:0
-    const wind=Math.sin(k*PI),move=running&&!h.slam&&!h.blast
-    if(move) stride+=dt*(h.charge?8:14)
-    const walk=move?Math.sin(stride):0
-    const smash=h.slam?Math.sin(PI*h.slam/.43):0
-    const lift=clamp(h.charge*4,0,1)
-    const thrust=clamp(Math.min((.44-h.blast)*7,h.blast*7),0,1)
-    const shoot=h.beam?clamp(h.beam*18,0,1):0
-    body.position.y=.015+(move?Math.abs(Math.cos(stride))*.072:Math.sin(t*3.3)*.017)+lift*.21-smash*.1
-    body.position.z=-wind*.225-.12*thrust
-    body.rotation.x=h.dash?-.51:smash?-.25*smash:move&&!h.beam?-.1:0
-    chest.rotation.y=walk*.093+wind*Math.sin(k*TAU)*.38*(h.combo===1?-1:1)
-    face.rotation.set(.12*(h.salute||lift),h.swing?0:Math.sin(t*1.55)*.065,0)
-    legs.forEach(f=>f(walk,wind+thrust))
-    hand.set(.59,.82+.14*Math.abs(walk),-.19+walk*.28)
-    palm.set(-.58,.82+.12*Math.abs(walk),-.19-walk*.28)
-    hand.lerp(aim.set(.05,1.49,-.694),shoot)
-    palm.lerp(aim.set(-.1,1.41,-.585),shoot)
-    if(h.blast) palm.lerp(aim.set(-.07,1.47,-.69),thrust)
-    if(lift||smash||h.salute) palm.lerp(aim.set(-1.06,1.23,-.21),lift||smash||h.salute)
-    swing(h,hand)
-    left(palm);right(hand)
-    castGlow.visible=h.blast>.22
-    castGlow.position.copy(palm)
-    castGlow.scale.setScalar(.3+1.7*thrust)
-    magic(h,t)
-    shield.visible=h.shield>0;shield.rotation.y=t
-    healing.forEach((p,i)=>{
-      p.visible=h.regen>0
-      if(p.visible) p.position.set(Math.sin(i*2+t*3)*.87,(t*1.57+i*.39)%3,Math.cos(i*2+t*3)*.87)
-    })
-    for(const tail of tails) tail(t,move?1:wind)
-  }}
+  const figure=new Figure('veer',{rim:0xffe2b0,rimPower:.6}),{root}=figure
+  scene.add(root)
+  const paths=Object.fromEntries(SWINGS.map(name=>[name,traceBlade(figure,name)]))
+  const trail=new SwordTrail(root)
+  const blob=shadow(root,.62)
+  const ghosts=[0,1,2].map(()=>{
+    const ghost=new Figure('veer',{ghost:true,material:ghostPaint()})
+    scene.add(ghost.root);ghost.root.visible=false
+    return {ghost,life:0}
+  })
+  let nextGhost=0,lastGhost=0,angle=0,lift=0
+  const palm=new T.Vector3(),bladeA=new T.Vector3(),bladeB=new T.Vector3()
+  return {root,figure,palm,bladeA,bladeB,animate(h,t,dt,foes=[]) {
+    // The body turns quickly rather than snapping, so target switches stay readable.
+    const turn=Math.atan2(Math.sin(h.angle-angle),Math.cos(h.angle-angle))
+    angle=dt>0&&Math.abs(turn)<3.1?angle+turn*Math.min(1,dt*(h.act?34:22)):h.angle
+    root.rotation.y=angle
+    const act=h.act,moving=h.speed>.7,stride=h.walk/(h.speed>4.4?3.5:1.9)
+    const gait=h.speed>4.4?'run':'sneak',legs=[gait,stride*figure.clips[gait].duration,true]
+    const alert=foes.some(e=>distance(e,h)<11)
+    let base,upper,key,fade=.09
+    if(h.salute!==undefined) {base=['salute',t,true];key='salute';fade=.35}
+    else if(act?.name==='blast') {
+      base=moving?legs:['blast',act.t,false];upper=moving?['blast',act.t,false]:null
+      key='blast'+moving+(act.id??=Math.random());fade=.05
+    } else if(act) {base=[act.name,act.t,false];key=act.id??=act.name+Math.random();fade=act.name.startsWith('slash')?.045:.06}
+    else if(h.beam) {const pose=h.beam.on?'beam':'gather';base=[pose,h.beam.t,true];key=pose;fade=h.beam.on?.07:.16}
+    else if(h.charge) {base=moving?legs:['charge',h.charge,true];upper=moving?['charge',h.charge,true]:null;key='charge'+moving;fade=.14}
+    else if(moving) {base=legs;key=gait;fade=.12}
+    else {base=[alert?'guard':'idle',t,true];key=base[0];fade=.18}
+    figure.play(dt,base,upper,key,fade)
+    figure.sway(dt,t,h.act||moving?.55:.22)
+    // A charge draws Veer up onto his toes and full power makes him hum.
+    lift+=((h.charge>=.95?.06:0)-lift)*Math.min(1,dt*8)
+    figure.model.position.y=lift+(h.charge>=.95?Math.sin(t*46)*.008:0)
+    figure.live.heat.value=h.blaze>0?.42+.12*Math.sin(t*9):h.regen>0?.35:0
+    figure.live.ember.value.setHex(h.blaze>0?0xffa42a:0x5dff6a)
+    figure.live.flash.value=h.inv>.9&&act?.name==='hurt'&&act.t<.1?1:h.inv>0&&!act&&Math.sin(t*38)>.55?.05:0
+    root.updateMatrixWorld(true)
+    figure.point('palm',palm);figure.point('bladeA',bladeA);figure.point('bladeB',bladeB)
+    const path=act&&paths[act.name]
+    trail.update(path,act,HERO[act?.name],h.blaze>0,t)
+    blob.visible=act?.name!=='death'
+    lastGhost-=dt
+    if((act?.name==='dash'||act?.name==='cut'&&act.t<.24)&&lastGhost<=0&&dt>0) {
+      lastGhost=.055
+      const slot=ghosts[nextGhost++%ghosts.length]
+      slot.ghost.copy(figure);slot.life=1
+    }
+    for(const slot of ghosts) {
+      slot.life-=dt*4.2
+      slot.ghost.root.visible=slot.life>0
+      slot.ghost.material.uniforms.strength.value=Math.max(0,slot.life)
+    }
+  },reset() {for(const slot of ghosts) {slot.life=0;slot.ghost.root.visible=false} trail.mesh.visible=false}}
 }
 
-export function makeDemon(scene,boss,index) {
-  const name=boss?'King':'Guard'
-  const {root,body,part}=actor(scene,name)
-  const head=part(name+'Mask'),left=part(name+'Left'),right=part(name+'Right')
-  const size=boss?2.23:1
-  root.scale.setScalar(size)
-  shadow(root,.77)
-  const spark=glow(head,0,-.04,-.53,0xff7711,.92,.38)
-  const warning=new T.Mesh(new T.RingGeometry(.93,1,48),basic(0xff4529,{transparent:true,opacity:.91,side:T.DoubleSide}))
-  warning.rotation.x=-PI/2;warning.position.y=.068;root.add(warning)
-  const disc=new T.Mesh(new T.CircleGeometry(1,48),basic(0xff4329,{transparent:true,opacity:.17,side:T.DoubleSide}))
-  warning.add(disc)
-  warning.scale.setScalar((boss?5.4:2.6)/size)
-  const bar=group(root,0,2.49,0)
-  const bg=new T.Mesh(new T.PlaneGeometry(1.41,.154),basic(0x251332))
-  const fill=new T.Mesh(new T.PlaneGeometry(1.31,.082),basic(0xff7355))
-  bar.add(bg,fill)
-  const flash=glow(body,0,1.11,-.52,0xffcf6b,2.8)
-  return {root,animate(e,t,camera) {
-    const hit=Math.sin(PI*e.hit/.19),attack=e.charge?1-e.charge/(boss?.95:.83):0
-    body.position.y=Math.abs(Math.sin(t*3.6+index))*.125+attack*.32
-    body.rotation.x=-.47*hit+.31*attack
-    body.position.z=hit*.18
-    head.rotation.z=Math.sin(t*2.8+index)*.074+(e.stun?.22:0)
-    left.rotation.z=-.25-attack*1.88-hit
-    right.rotation.z=.25+attack*1.88+hit
-    right.rotation.x=left.rotation.x=.37+.23*Math.cos(t*3)
-    spark.material.opacity=.35+attack*.65
-    flash.visible=hit>0;flash.material.opacity=.72*hit
-    warning.visible=e.charge>0
-    disc.scale.setScalar(.12+.88*attack)
-    disc.material.opacity=.3+.37*attack
-    bar.visible=!boss&&e.hp<e.max
-    if(bar.visible) {
-      bar.lookAt(camera.position)
-      fill.scale.x=e.hp/e.max
-      fill.position.set(-.655*(1-fill.scale.x),0,.009)
-    }
-  }}
+const looks={
+  imp:{rim:0xff9ae8,rimPower:.75,stride:2.3,bar:2.25},
+  brute:{rim:0xffb080,rimPower:.6,stride:1.9,bar:3},
+  caster:{rim:0xc79aff,rimPower:.9,stride:0,bar:2.95},
+  king:{rim:0xff8a9a,rimPower:.7,stride:2.4,bar:5},
+}
+const clipFor={roam:'idle',spawn:'spawn',hurt:'hurt',stun:'stun',dead:'death'}
+export function makeDemon(scene,type) {
+  const look=looks[type],figure=new Figure(type,look),{root}=figure,m=MOVES[type]
+  scene.add(root)
+  const blob=shadow(root,m.radius*1.25)
+  const bar=group(scene)
+  bar.add(new T.Mesh(new T.PlaneGeometry(1.36,.17),basic(0x24102c)))
+  const fill=new T.Mesh(new T.PlaneGeometry(1.26,.09),basic(0xff5a4a)),ghost=new T.Mesh(fill.geometry,basic(0xffe6a8))
+  ghost.position.z=.006;fill.position.z=.012;bar.add(ghost,fill)
+  let shown=1
+  const tip=new T.Vector3()
+  return {root,figure,type,tip,busy:false,
+    release() {this.busy=false;root.visible=bar.visible=false;shown=1;figure.live.fade.value=0;figure.key='';for(const chain of figure.chains) chain.ready=false},
+    animate(e,t,dt,camera,y) {
+      root.visible=true
+      const size=e.scale??1
+      let base,key=e.state,fade=.1,sink=0
+      if(e.state==='attack') {base=[e.move,e.t,false];key=e.move}
+      else if(e.state==='roam'&&e.speed>.5) {base=['walk',look.stride?e.walk/look.stride*figure.clips.walk.duration:t,true];key='walk';fade=.16}
+      else {base=[clipFor[e.state],e.state==='roam'?t+e.id*.37:e.t,e.state==='roam'||e.state==='stun'];fade=e.state==='hurt'||e.state==='dead'?.04:.16}
+      if(e.state==='hurt'&&e.t<dt*1.5) key='hurt'+t
+      if(e.state==='spawn') {
+        const k=clamp(e.t/(m.spawn*.55),0,1)
+        sink=(1-k)*(1-k)*(type==='king'?5:type==='brute'?3:2.3)
+      }
+      figure.play(dt,base,null,key,fade)
+      root.position.set(e.x,y-sink,e.z)
+      root.rotation.y=e.angle
+      const punch=e.state==='dead'?0:e.flash*.09
+      root.scale.set(size*(1+punch),size*(1-punch*.8),size*(1+punch))
+      figure.sway(dt,t,e.speed>.5||e.state==='attack'?.5:.15)
+      const {live}=figure
+      live.flash.value=clamp(e.flash*1.5-.35,0,1)
+      const winding=e.state==='attack'&&e.t<(e.boss?m[e.move]:m.attack).contact
+      live.heat.value=e.root>0?.55:winding?.25+.75*(e.t/(e.boss?m[e.move]:m.attack).contact)**2:e.state==='spawn'?1-clamp(e.t/m.spawn,0,1):0
+      live.ember.value.setHex(e.root>0?0x5dff6a:e.state==='spawn'||e.state==='dead'?0xb44dff:0xff3a1e)
+      const gone=e.state==='dead'?clamp((e.t-m.death*.55)/(m.death*.45+.5),0,1):0
+      live.fade.value=gone
+      for(const mesh of figure.meshes) mesh.castShadow=gone<.3
+      blob.visible=sink<.4&&gone<.3
+      figure.bones.tip.getWorldPosition(tip)
+      bar.visible=!e.boss&&e.hp>0&&e.hp<e.max
+      shown+=(e.hp/e.max-shown)*Math.min(1,dt*5)
+      if(bar.visible) {
+        bar.position.set(e.x,y+look.bar,e.z);bar.quaternion.copy(camera.quaternion)
+        bar.scale.setScalar(type==='brute'?1.35:1)
+        for(const [part,k] of [[fill,e.hp/e.max],[ghost,Math.max(shown,e.hp/e.max)]]) {part.scale.x=k;part.position.x=-.63*(1-k)}
+      }
+    }}
 }

@@ -1,15 +1,11 @@
 import { chromium } from 'playwright'
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
-import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { strict as assert } from 'node:assert'
 const options={args:['--enable-unsafe-swiftshader']}
-if (!existsSync(chromium.executablePath()) && process.platform==='darwin') {
-  const cache=join(homedir(),'Library/Caches/ms-playwright')
-  const shell=readdirSync(cache).filter(file=>file.startsWith('chromium_headless_shell-')).sort().pop()
-  if(shell) options.executablePath=join(cache,shell,'chrome-headless-shell-mac-arm64/chrome-headless-shell')
-}
+// Without Playwright's own Chromium, use the Chrome that is already installed.
+if (!existsSync(chromium.executablePath())) options.channel='chrome'
 const browser=await chromium.launch(options)
 const out=resolve('playwright-report')
 mkdirSync(out,{recursive:true})
@@ -65,12 +61,12 @@ await phone.locator('#instructions').tap()
 await phone.locator('#panel.help .primary').tap()
 await phone.locator('#play').tap()
 await phone.locator('#skip').tap()
-await phone.locator('#swap').tap()
-await phone.waitForSelector('#attack.beam-on')
+await phone.locator('#blast').tap()
+await phone.waitForFunction(()=>parseFloat(document.querySelector('.prana i').style.transform.slice(7))<.95)
 await phone.locator('#pause').tap()
 await phone.locator('#home').tap()
 await phone.locator('#play').tap()
-await phone.waitForSelector('#attack.beam-on')
+await phone.waitForSelector('#hud:not([hidden])')
 await phone.close()
 console.log('Touch menu, skip, pause and resume passed offline.')
 }
@@ -79,7 +75,9 @@ await page.route('**/src/main.js*',async route=>{
   const response=await route.fetch()
   const original=await response.text()
   const body=original.replaceAll('requestAnimationFrame(tick)','void 0')+`
-    window.inspectGame={game,get ui(){return ui},get scene(){return scene},get cinema(){return cinema},stick,keys,step,sites,guards,draw:(t=.04)=>{if(cinema.kind) cinema.draw(t);else {scene.render(game,t,t,false);ui.display(scene)}}}
+    let clock=0
+    const tick1=dt=>{const moved=step(dt);clock+=dt;if(!ui.paused) scene.render(game,clock,dt,null,moved)}
+    window.inspectGame={game,get ui(){return ui},get scene(){return scene},get cinema(){return cinema},stick,keys,step:tick1,sites,living,draw:(t=.02)=>{if(cinema.kind) cinema.draw(t);else {scene.render(game,clock+=t,t);ui.display(scene)}}}
   `
   await route.fulfill({response,body})
 })
@@ -92,31 +90,20 @@ const shot=async name=>{
 const click=selector=>page.locator(selector).click({timeout:4500})
 const state=()=>page.evaluate(()=>{let {game:g,ui}=inspectGame;return [ui.kind,g.completed,g.score,Math.round(g.hero.x),Math.round(g.hero.z),g.hero.hp,g.battle,g.boss.hp]})
 const ticks=n=>page.evaluate(n=>{for(let i=0;i<n&&!inspectGame.ui.paused;i++)inspectGame.step(1/60)},n)
-const path=async(index)=>{
- await page.evaluate(index=>{
-   const {game:g,step,stick,ui,sites,guards}=inspectGame
-   const walk=(to,reach=1.8)=>{
-     for(let i=0;i<620;i++){
-       const dx=to.x-g.hero.x,dz=to.z-g.hero.z,d=Math.hypot(dx,dz)
-       if(d<=reach||ui.paused)break
-       stick.x=dx/d;stick.y=dz/d
-       step(1/60)
-     }
-     stick.x=stick.y=0
-   }
-   if(index<3) {
-     for(let wave=0;wave<2&&!ui.paused&&guards(g).length;wave++) {
-      while(g.waveDelay&&!ui.paused)step(1/60)
-      for(let e of guards(g)) {
-       if(!e.hp)continue
-       walk(e)
-       for(let i=0;i<110&&!ui.paused;i++)step(1/60)
-      }
-     }
-     walk(sites[index])
-   } else walk({x:0,z:-132},12)
- },index)
-}
+// Walk to the nearest demon, or on to the shrine once the ambush is over.
+const path=async index=>page.evaluate(index=>{
+ const {game:g,step,stick,ui,sites,living}=inspectGame
+ for(let i=0;i<60*240&&!ui.paused;i++) {
+   g.hero.hp=Math.max(g.hero.hp,3)
+   const foe=living(g).sort((a,b)=>Math.hypot(a.x-g.hero.x,a.z-g.hero.z)-Math.hypot(b.x-g.hero.x,b.z-g.hero.z))[0]
+   const to=foe||sites[index]||{x:0,z:-132},dx=to.x-g.hero.x,dz=to.z-g.hero.z,d=Math.hypot(dx,dz)||1
+   // Slide sideways now and then so that trees and pillars never block the way.
+   const side=i%240>200?1:0
+   stick.x=(dx+side*dz)/d*.95;stick.y=(dz-side*dx)/d*.95
+   step(1/60)
+ }
+ stick.x=stick.y=0
+},index)
 try {
  await page.waitForFunction(()=>window.inspectGame?.ui)
  const advance=seconds=>page.evaluate(t=>inspectGame.draw(t),seconds)
@@ -138,24 +125,18 @@ try {
  await page.setViewportSize({width:375,height:812});await shot('veer-mobile')
  await page.setViewportSize({width:1280,height:720})
  await advance(3)
- assert.deepEqual(await state(),['',0,0,0,0,5,false,22])
+ assert.deepEqual(await state(),['',0,0,0,0,5,false,850])
  await shot('desktop')
  await page.keyboard.down('Space')
  await ticks(9);await shot('slash')
  await ticks(16);await shot('return')
- await ticks(20);await shot('thunder')
- await page.keyboard.up('Space')
- await ticks(36)
- await page.evaluate(()=>inspectGame.scene.reset())
- await page.keyboard.press('x')
- await ticks(1)
- await page.keyboard.down('Space');await ticks(4);await shot('beam')
- await page.keyboard.up('Space')
- await page.keyboard.press('x');await ticks(1)
- await page.keyboard.press('b');await ticks(8);await shot('palm');await ticks(11);await shot('blast');await ticks(9);await shot('burst')
- await ticks(30)
- await page.keyboard.down('f');await ticks(48);await shot('charging')
- await page.keyboard.up('f');await ticks(11);await shot('storm')
+ await ticks(22);await shot('spin')
+ await ticks(36);await shot('finisher')
+ await page.keyboard.up('Space');await ticks(50)
+ await page.keyboard.press('b');await ticks(8);await shot('palm');await ticks(12);await shot('blast');await ticks(50)
+ await page.keyboard.down('b');await ticks(70);await shot('beam');await page.keyboard.up('b');await ticks(60)
+ await page.keyboard.down('f');await ticks(64);await shot('charging')
+ await page.keyboard.up('f');await ticks(31);await shot('slam');await ticks(40)
  await page.keyboard.press('Escape')
  await click('#trail')
  await ticks(1)
@@ -168,7 +149,7 @@ try {
  await page.setViewportSize({width:768,height:1024});await shot('tablet')
  await page.setViewportSize({width:1000,height:705})
  await page.keyboard.down('w');await ticks(55);await page.keyboard.up('w');await shot('combat')
- await ticks(700)
+ for(let i=0;i<40&&(await state())[0]!=='dead';i++) await ticks(300)
  console.log('death',await state())
  assert.equal((await state())[0],'dead')
  await shot('lost')
@@ -211,12 +192,11 @@ try {
  await advance(2.6);await shot('versus')
  assert.deepEqual(await state(),atGate)
  await click('#skip')
- await ticks(260)
+ await ticks(150)
  await shot('boss')
- await page.keyboard.press('1');await page.keyboard.press('2');await page.keyboard.press('3')
- await ticks(4);await shot('powers')
+ for(const key of '123') {await page.keyboard.press(key);await ticks(24);await shot('power'+key);await ticks(40)}
  console.log('powers',await state())
- await page.keyboard.down('Space');await ticks(500);await page.keyboard.up('Space')
+ await page.keyboard.down('Space');await path(3);await page.keyboard.up('Space')
  assert.equal((await state())[0],'finale')
  await advance(1.14);await shot('finale')
  await advance(3.45);await shot('victory')
@@ -234,7 +214,7 @@ try {
  await click('#new-game')
  await click('#reset')
  await click('#skip')
- assert.deepEqual(await state(),['',0,0,0,0,5,false,22])
+ assert.deepEqual(await state(),['',0,0,0,0,5,false,850])
  }
  assert.deepEqual(errors,[])
  console.log('success')

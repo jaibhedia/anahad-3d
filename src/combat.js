@@ -1,389 +1,508 @@
 import * as T from 'three'
-import {glow,group,rand,PI,TAU,basic} from './art.js'
-import {arc,clamp,ground,strikes,BLAST_RADIUS} from './journey.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {glow,group,rand,part,fuse,gem,box,PI,TAU} from './art.js'
+import {ground,clamp} from './journey.js'
+import {HERO} from './battle.js'
 
-const blue=0x25ccff,gold=0xff9d16,white=0xfffdeb
-const light=(color,opacity=1)=>basic(color,{transparent:true,opacity,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending})
-const ease=x=>x*x*(3-2*x)
-const down=new T.Vector3(0,-1,0),up=new T.Vector3(0,1,0)
-function sweep(out,combo,u) {
-  if(combo===2) {
-    const v=1.34-u*1.87
-    return out.set(-.16,Math.sin(v),-Math.cos(v)).normalize()
-  }
-  const a=arc(combo,u)
-  return out.set(Math.sin(a),.38*Math.sin(a)-(combo===1?.05:.12),-Math.cos(a)).normalize()
+// Effects blend part additive, part solid. Pure additive light vanishes on a sunlit path.
+const blend={transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}
+const tint=hex=>new T.Color().setHex(hex,T.LinearSRGBColorSpace)
+const NOISE=`
+  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+  float fbm(vec2 p){return noise(p)*.55+noise(p*2.1+7.)*.3+noise(p*4.3+3.)*.15;}`
+const PLAIN='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'
+const ROUND='varying vec3 vN,vE,vP;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vE=normalize(-p.xyz);vP=position;gl_Position=projectionMatrix*p;}'
+function shader(fragment,uniforms,vertex=PLAIN) {
+  return new T.ShaderMaterial({...blend,vertexShader:vertex,fragmentShader:NOISE+fragment,uniforms:Object.fromEntries(Object.entries(uniforms).map(([k,value])=>[k,{value}]))})
+}
+export function ghostPaint() {
+  const m=new T.ShaderMaterial({...blend,side:T.FrontSide,uniforms:{strength:{value:0},color:{value:tint(0x35d8ff)}},
+    vertexShader:`#include <common>
+      #include <skinning_pars_vertex>
+      varying vec3 vN,vE;
+      void main(){
+        #include <skinbase_vertex>
+        #include <begin_vertex>
+        #include <beginnormal_vertex>
+        #include <skinnormal_vertex>
+        #include <skinning_vertex>
+        vec4 p=modelViewMatrix*vec4(transformed,1.);
+        vN=normalize(normalMatrix*objectNormal);vE=normalize(-p.xyz);
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader:'uniform float strength;uniform vec3 color;varying vec3 vN,vE;void main(){float r=pow(1.-abs(dot(vN,vE)),1.5);float a=(.04+r*.62)*strength;gl_FragColor=vec4(color*a,a*.4);}'})
+  m.userData.live={}
+  return m
 }
 
-// Return the grip to the arm rig, and sample that very same blade path to
-// build the bright leading edge and fading inner ribbon.
-export function swordMotion(body,blade) {
-  const tip=glow(blade,0,1.81,0,blue,1.1)
-  const strips=[],dir=new T.Vector3(),grip=new T.Vector3(),rest=new T.Vector3(),count=24
-  for(let i=0;i<3;i++) {
-    const strip=new T.Mesh(new T.PlaneGeometry(1,1,count,1),light(white))
-    strip.frustumCulled=false
-    body.add(strip);strips.push(strip)
+// ------------------------------------------------------------------ the sword's wake
+export class SwordTrail {
+  constructor(root,columns=44) {
+    this.columns=columns
+    const geo=new T.PlaneGeometry(1,1,columns,1)
+    this.material=shader(`
+      uniform float power,hot,time;varying vec2 vUv;
+      void main(){
+        float age=vUv.x,r=vUv.y;
+        float grain=noise(vec2(age*3.+time*2.,r*24.))*.7+noise(vec2(age*9.,r*60.))*.3;
+        float body=pow(age,1.35)*smoothstep(.02,.55,r)*(.35+.9*grain);
+        float rim=smoothstep(.84,.95,r)*(1.-smoothstep(.97,1.,r))*pow(age,.6);
+        float front=smoothstep(.86,1.,age)*smoothstep(.12,.4,r)*(1.-smoothstep(.95,1.,r));
+        vec3 cool=mix(vec3(.05,.42,1.),vec3(.45,.95,1.),r),warm=mix(vec3(1.,.25,.02),vec3(1.,.83,.25),r);
+        vec3 c=mix(cool,warm,hot)*(body*1.25+rim*.6)+vec3(1.)*(rim*.95+front*.85+body*grain*.35);
+        float a=clamp(body*1.1+rim+front,0.,1.)*power;
+        gl_FragColor=vec4(c*power,a*.62);
+      }`,{power:0,hot:0,time:0})
+    this.mesh=new T.Mesh(geo,this.material)
+    this.mesh.frustumCulled=false;this.mesh.renderOrder=8;this.mesh.visible=false
+    root.add(this.mesh)
   }
-  return (h,hand)=>{
-    const style=h.combo,move=strikes[style]
-    const time=h.swing?move.duration-h.swing:0
-    const phase=h.swing?(time-move.contact)/(move.end-move.contact):0
-    const k=clamp(phase,0,1)
-    const weight=h.swing?Math.min(1,time/move.contact,h.swing/(move.duration-move.end)):0
-    const color=style===1?gold:blue
-    const lifting=h.charge?clamp(h.charge*3.9,0,1):h.slam?clamp((h.slam-.29)/.14,0,1):h.salute||0
-    const slam=h.slam?Math.min(1,h.slam*5)*(1-lifting):0
-    rest.set(.61,.61,-.58).normalize()
-    if(h.swing) {
-      sweep(dir,style,k)
-      grip.set(.31,1.49,0).addScaledVector(dir,.756)
-      if(style===2) grip.x=.22
-      hand.lerp(grip,weight)
-      rest.lerp(dir,weight).normalize()
-    }
-    if(lifting) {
-      hand.lerp(grip.set(.72,2.18,-.19),lifting)
-      rest.lerp(dir.set(.21,.978,-.04),lifting).normalize()
-    }
-    if(slam) {
-      hand.lerp(grip.set(.33,1.07,-.61),slam)
-      rest.lerp(dir.set(-.12,-.49,-.86),slam).normalize()
-    }
-    blade.position.copy(hand)
-    blade.quaternion.setFromUnitVectors(up,rest)
-    blade.visible=h.weapon==='sword'||!!lifting||!!h.slam
-    tip.material.color.setHex(lifting||slam?0xffd62b:color)
-    tip.material.opacity=Math.max(lifting,slam,weight)
-    const active=h.swing>0&&phase>0&&phase<1.52
-    for(const strip of strips) strip.visible=active
-    if(!active) return
-    const begin=clamp(phase-.52,0,1)
-    for(let j=0;j<=count;j++) {
-      const f=j/count
-      sweep(dir,style,begin+(k-begin)*f)
-      const fade=Math.sin(Math.PI*f*.91)*Math.min(1,phase*4)
-      for(let i=0;i<3;i++) {
-        const position=strips[i].geometry.attributes.position
-        const r=[2.48,2.54,2.58][i]
-        for(let side=0;side<2;side++) {
-          const span=side?r:r-[1.24,.36,.085][i]*fade
-          position.setXYZ(j+(count+1)*side,.31+dir.x*span,1.49+dir.y*span,dir.z*span)
-        }
-      }
-    }
-    strips.forEach((strip,i)=>{
-      strip.geometry.attributes.position.needsUpdate=true
-      strip.material.color.setHex(i===2?white:color)
-      strip.material.opacity=[.33,.78,1][i]*Math.min(1,(1.52-phase)*2)
-    })
-  }
-}
-
-function jagged(start,end,n,scatter) {
-  const pts=[]
-  for(let i=0;i<=n;i++) {
-    const v=start.clone().lerp(end,i/n)
-    if(i&&i<n) v.add(new T.Vector3(rand(-1,1),rand(-.38,.38),rand(-.7,.7)).multiplyScalar(scatter))
-    pts.push(v)
-  }
-  return pts
-}
-
-export function combatEffects(scene,reduced) {
-  const active=[]
-  // Hold on to the GPU buffers and shader programs that repeat with each combo.
-  const spare={sparks:[],bolt:[]}
-  function instances(kind,count,color) {
-    let mesh=spare[kind].pop()
-    if(!mesh) {
-      const sparks=kind==='sparks'
-      const shape=sparks?new T.OctahedronGeometry():new T.CylinderGeometry(1,1,1,5,1,true)
-      mesh=new T.InstancedMesh(shape,light(color),sparks?40:70)
-      mesh.userData.pool=kind
-      mesh.frustumCulled=false
-      mesh.material.forceSinglePass=true
-    }
-    mesh.count=count
-    mesh.material.color.setHex(color)
-    mesh.instanceMatrix.needsUpdate=true
-    return mesh
-  }
-  let shake=0
-  function effect(position,duration) {
-    const root=group(scene,position.x,ground(position.x,position.z),position.z)
-    const entry={root,duration,time:0,update:()=>{}}
-    active.push(entry)
-    return entry
-  }
-  function add(e,geo,mat) {
-    const mesh=new T.Mesh(geo,mat)
-    e.root.add(mesh)
-    return mesh
-  }
-  function remove(idx) {
-    const {root}=active[idx]
-    root.traverse(o=>{
-      if(o.isInstancedMesh) {
-        const pool=spare[o.userData.pool]
-        if(pool.length<18) {pool.push(o);return}
-        o.dispose()
-      }
-      if(o.isMesh) o.geometry.dispose()
-      if(o.material) o.material.dispose()
-    })
-    root.clear()
-    root.removeFromParent()
-    active.splice(idx,1)
-  }
-  function flare(p,color,power=1,y=1) {
-    const e=effect(p,.36)
-    const f=glow(e.root,0,y,0,color,3.8*power)
-    const count=reduced?7:Math.floor(21*power)
-    const sparks=instances('sparks',count,white)
-    const rays=[],obj=new T.Object3D()
-    for(let i=0;i<count;i++) {
-      const a=i*2.4
-      const v=new T.Vector3(Math.cos(a),rand(-.36,1.23),Math.sin(a)).normalize()
-      rays.push({v,speed:rand(3.5,10)*power,rotation:new T.Quaternion().setFromUnitVectors(down,v)})
-      sparks.setColorAt(i,new T.Color(i%3===0?white:color))
-    }
-    sparks.instanceColor.needsUpdate=true
-    e.root.add(sparks)
-    e.update=k=>{
-      f.material.opacity=(1-k)**3*(reduced?.48:1.15)
-      sparks.material.opacity=1-k*k
-      rays.forEach(({v,speed,rotation},i)=>{
-        obj.position.copy(v).multiplyScalar(.36+speed*(1-(1-k)**2)*.262)
-        obj.position.y+=y-1.21*k*k
-        obj.quaternion.copy(rotation)
-        obj.scale.set(.048*(1-k),(.12+.026*speed)*(1-k),.047*(1-k))
-        obj.updateMatrix()
-        sparks.setMatrixAt(i,obj.matrix)
-      })
-      sparks.instanceMatrix.needsUpdate=true
-    }
-  }
-  function bolt(p,solar=false) {
-    const e=effect(p,solar?.55:.33)
-    const color=solar?0xffd212:blue
-    const segments=[]
-    function strand(pts,width) {
-      for(let i=1;i<pts.length;i++) {
-        const v=pts[i].clone().sub(pts[i-1])
-        const center=pts[i-1].clone().lerp(pts[i],.5)
-        const quat=new T.Quaternion().setFromUnitVectors(down,v.clone().normalize())
-        for(const [w,shade] of [[1,white],[2.5,color],[5.9,color]]) {
-          segments.push({center,quat,length:v.length()+.04,radius:width*w,shade,w})
-        }
-      }
-    }
-    const main=jagged(new T.Vector3(0,.19,0),new T.Vector3(1.2,12,0),21,.52)
-    strand(main,.064)
-    if(!reduced) for(let i=0;i<6;i++) {
-      const a=main[3+2*i]
-      const end=new T.Vector3((i%2?-1:1)*rand(1.3,2.8),i<2?.16:a.y-2.5,rand(-.9,.94))
-      strand(jagged(a,end,8,.275),.026)
-    }
-    const streams=[]
-    for(const [w,opacity] of [[1,1],[2.5,.56],[5.9,.145]]) {
-      const parts=segments.filter(s=>s.w===w)
-      const mesh=instances('bolt',parts.length,parts[0].shade)
-      const matrix=new T.Matrix4()
-      parts.forEach(({center,quat,radius,length},i)=>{
-        mesh.setMatrixAt(i,matrix.compose(center,quat,new T.Vector3(radius,length,radius)))
-      })
-      e.root.add(mesh)
-      streams.push({mesh,opacity})
-    }
-    const flash=glow(e.root,0,1,0,color,6)
-    e.update=k=>{
-      const strength=(1-k)**1.6
-      flash.material.opacity=strength*(reduced?.28:1)
-      streams.forEach(({mesh,opacity})=>mesh.material.opacity=opacity*strength)
-    }
-    flare(p,color,1.3,.43)
-    shake=reduced?0:.119
-  }
-  function wheel(p,solar=false) {
-    const e=effect(p,solar?.81:.51)
-    const color=solar?0xffd212:blue
-    const outer=add(e,new T.RingGeometry(.97,1,80),light(color))
-    const inner=add(e,new T.RingGeometry(.972,1,80),light(white))
-    outer.rotation.x=inner.rotation.x=-PI/2
-    outer.position.y=inner.position.y=.17
-    const rays=[]
-    for(let i=0;i<16;i++) {
-      const a=i*PI/8,b=a+PI/16,r=i%2?.85:1.15
-      const at=(u,r)=>[Math.sin(u)*r,.18,Math.cos(u)*r]
-      rays.push(...at(a-.14,.63),...at(a,r),...at(a+.14,.63),
-        ...at(b-.021,.45),...at(b,1.25),...at(b+.021,.45))
-    }
-    const geo=new T.BufferGeometry()
-    geo.setAttribute('position',new T.Float32BufferAttribute(rays,3))
-    const disc=add(e,geo,light(color))
-    e.update=k=>{
-      const r=(solar?5.4:2.63)*(.25+.75*ease(Math.min(1,k*2.55)))
-      disc.scale.set(r,1,r)
-      disc.rotation.y=k*.93
-      inner.scale.setScalar(r*.66);outer.scale.setScalar(r*.98)
-      inner.material.opacity=outer.material.opacity=1-k
-      disc.material.opacity=.55*(1-k)
-    }
-  }
-  return {
-    impact(p,style) {
-      flare(p,style===0?blue:gold,p.boss?1.19:.96,p.boss?2:1.12)
-      if(!reduced) shake=Math.max(shake,.051)
-    },
-    thunder(p) {bolt(p);wheel(p)},
-    storm(hero,{power,foes}) {
-      bolt(hero,true)
-      wheel(hero,true)
-      for(const target of foes.slice(0,4)) {
-        if(power>.68) bolt(target,true)
-        const e=effect(hero,.41)
-        const start=new T.Vector3(.64,2.94,0)
-        const end=new T.Vector3(target.x-hero.x,ground(target.x,target.z)-e.root.position.y+1,target.z-hero.z)
-        const redraw=current(e.root,start,end,0xffeb15,.07,.43,18)
-        redraw()
-        e.update=k=>{ if(k<.65) redraw(); e.root.children[0].material.opacity=1-k }
-      }
-    },
-    blast(p) {
-      const e=effect(p,.52)
-      const bubble=add(e,new T.SphereGeometry(1,30,12,0,TAU,0,PI/2),light(0x9435ff,.2))
-      const ring=add(e,new T.RingGeometry(.937,1,52),light(0xba65ff))
-      const rim=add(e,new T.RingGeometry(.99,1,52),light(white))
-      ring.rotation.x=rim.rotation.x=-PI/2
-      ring.position.y=rim.position.y=.41
-      e.update=k=>{
-        const r=.2+(BLAST_RADIUS-.2)*(1-(1-k)**3)
-        ring.scale.setScalar(r);rim.scale.setScalar(.94*r)
-        bubble.scale.set(r,r*.45,r)
-        bubble.material.opacity=.38*(1-k)
-        ring.material.opacity=rim.material.opacity=1-k*k
-      }
-      flare(p,0xea74ff,1.75)
-    },
-    solar(hero,targets) {
-      wheel(hero,true)
-      for(const p of targets) bolt(p,true)
-      flare(hero,gold,1.75)
-    },
-    dash(p) {
-      const e=effect(p,.25)
-      e.root.rotation.y=p.angle
-      for(let i=0;i<9;i++) {
-        const a=i*TAU/9
-        const ray=add(e,new T.OctahedronGeometry(),light(i%2?blue:white))
-        ray.scale.set(.022,.029,rand(.6,1.7))
-        ray.position.set(Math.cos(a)*.68,1+.68*Math.sin(a),0)
-      }
-      e.update=k=>e.root.children.forEach(o=>{o.position.z=-3.6*k;o.material.opacity=1-k})
-    },
-    animate(dt,camera) {
-      for(let i=active.length-1;i>=0;i--) {
-        const fx=active[i]
-        fx.time+=dt
-        if(fx.time>=fx.duration) remove(i)
-        else fx.update(fx.time/fx.duration)
-      }
-      if(shake>.001) {
-        camera.position.x+=rand(-shake,shake)
-        camera.position.y+=rand(-shake,shake)*.57
-        shake*=Math.exp(-dt*25)
-      }
-    },
-    clear() {while(active.length) remove(active.length-1);shake=0},
-  }
-}
-
-// A reusable lightning ribbon. Each segment is a pair of triangles, so the entire
-// electrical arc draws in a single pass as its points move.
-function current(root,from,to,color,width,bend,n=12) {
-  const geo=new T.PlaneGeometry(1,1,n,1)
-  const mesh=new T.Mesh(geo,light(color))
-  mesh.frustumCulled=false
-  root.add(mesh)
-  const p=geo.attributes.position
-  const angle=Math.atan2(to.y-from.y,to.x-from.x)
-  const dx=-Math.sin(angle)*width,dy=Math.cos(angle)*width
-  return ()=>{
+  update(path,act,move,hot,time) {
+    const start=move?.contact-.045,stop=move?.end+.03
+    this.mesh.visible=!!path&&act.t>start&&act.t<stop+.13
+    if(!this.mesh.visible) return
+    const head=Math.min(act.t,stop),length=act.name==='slash3'?.13:act.name==='slam'?.15:.085
+    const tail=Math.max(start,head-length+Math.max(0,act.t-stop)*.55)
+    const p=this.mesh.geometry.attributes.position,{points,rate,count}=path,n=this.columns
     for(let i=0;i<=n;i++) {
-      const f=i/n,noise=(i===0||i===n)?0:bend
-      const x=from.x+(to.x-from.x)*f+rand(-noise,noise)
-      const y=from.y+(to.y-from.y)*f+rand(-noise,noise)
-      const z=from.z+(to.z-from.z)*f+rand(-noise,noise)*Math.min(1,Math.abs(to.z-from.z)/8)
-      p.setXYZ(i,x+dx,y+dy,z)
-      p.setXYZ(i+n+1,x-dx,y-dy,z)
+      const f=(tail+(head-tail)*i/n)*rate,j=Math.min(count-2,Math.floor(f)),k=clamp(f-j,0,1),o=j*6
+      const at=q=>points[o+q]+(points[o+6+q]-points[o+q])*k
+      const x=at(0),y=at(1),z=at(2),reach=1.16
+      p.setXYZ(i+n+1,x+(at(3)-x)*.12,y+(at(4)-y)*.12,z+(at(5)-z)*.12)
+      p.setXYZ(i,x+(at(3)-x)*reach,y+(at(4)-y)*reach,z+(at(5)-z)*reach)
     }
     p.needsUpdate=true
+    const u=this.material.uniforms
+    u.power.value=1-clamp((act.t-stop)/.13,0,1);u.hot.value=hot||act.name==='slam'?1:0;u.time.value=time
   }
 }
 
-export function weaponEffects(root) {
-  const charge=group(root),beam=group(root),arcs=[],v=(...pos)=>new T.Vector3(...pos)
-  const crown=glow(charge,1.09,3.97,-.26,0xffde12,2.4)
-  const band=new T.Mesh(new T.RingGeometry(1,1.08,48),light(0xffd414))
-  band.rotation.x=-PI/2;band.position.y=.15;charge.add(band)
-  for(let i=0;i<5;i++) {
-    const a=i*TAU/5
-    arcs.push(current(charge,v(1.09,3.97,-.26),v(1.28*Math.sin(a),.12,1.28*Math.cos(a)),0xffdc09,.035,.21))
+// ------------------------------------------------------------------ particles, one draw call
+class Sparks {
+  constructor(scene,max=1100) {
+    this.max=max;this.next=0
+    const geo=new T.InstancedBufferGeometry()
+    geo.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));geo.setIndex([0,1,2,0,2,3])
+    this.pos=new T.InstancedBufferAttribute(new Float32Array(max*3),3)
+    this.vel=new T.InstancedBufferAttribute(new Float32Array(max*3),3)
+    this.look=new T.InstancedBufferAttribute(new Float32Array(max*4),4) // size, stretch, life, softness
+    this.color=new T.InstancedBufferAttribute(new Float32Array(max*3),3)
+    for(const [name,attribute] of Object.entries({iPos:this.pos,iVel:this.vel,iLook:this.look,iColor:this.color})) geo.setAttribute(name,attribute.setUsage(T.DynamicDrawUsage))
+    this.life=new Float32Array(max);this.span=new Float32Array(max).fill(1)
+    this.force=new Float32Array(max*2) // gravity, drag
+    const material=new T.ShaderMaterial({...blend,
+      vertexShader:`attribute vec3 iPos,iVel,iColor;attribute vec4 iLook;varying vec2 vUv;varying vec3 vC;varying float vL,vSoft;
+        void main(){
+          vUv=position.xy;vC=iColor;vL=iLook.z;vSoft=iLook.w;
+          vec4 p=viewMatrix*vec4(iPos,1.);vec3 v=(viewMatrix*vec4(iVel,0.)).xyz;
+          float fast=length(v.xy);vec2 d=fast>.01?v.xy/fast:vec2(0.,1.),s=vec2(-d.y,d.x);
+          float size=iLook.x*(vSoft>.5?(1.6-vL*.6):min(1.,vL*2.4)),along=size*(1.+iLook.y*fast);
+          p.xy+=s*position.x*size+d*position.y*along;
+          gl_Position=vL>0.?projectionMatrix*p:vec4(2.,2.,2.,1.);
+        }`,
+      fragmentShader:`varying vec2 vUv;varying vec3 vC;varying float vL,vSoft;
+        void main(){
+          float r=length(vUv);if(r>1.)discard;
+          float a=vSoft>.5?(1.-r)*(1.-r)*vL*.8:smoothstep(1.,.25,r)*min(1.,vL*3.);
+          vec3 c=mix(vC,vec3(1.),vSoft>.5?0.:smoothstep(.55,0.,r)*.75);
+          gl_FragColor=vec4(c*a,a*(vSoft>.5?.55:.45));
+        }`})
+    this.mesh=new T.Mesh(geo,material);this.mesh.frustumCulled=false;this.mesh.renderOrder=9
+    scene.add(this.mesh)
   }
-  const tip=glow(beam,0,0,0,0x37faff,2)
-  const core=new T.Mesh(new T.SphereGeometry(.2,10,8),light(white))
-  beam.add(core)
-  const currents=[]
-  for(const [radius,color,opacity] of [[.07,white,.99],[.19,0x03dafa,.7],[.39,0x1284ff,.2]]) {
-    const tube=new T.Mesh(new T.CylinderGeometry(radius*1.5,radius,1,8),light(color,opacity))
-    tube.rotation.x=-PI/2;tube.position.z=-.5;beam.add(tube)
+  one(x,y,z,vx,vy,vz,{color=0xffffff,size=.07,life=.5,stretch=.12,gravity=9,drag=2,soft=0}) {
+    const i=this.next;this.next=(i+1)%this.max
+    this.pos.setXYZ(i,x,y,z);this.vel.setXYZ(i,vx,vy,vz);this.look.setXYZW(i,size,stretch,1,soft)
+    const c=tint(color);this.color.setXYZ(i,c.r,c.g,c.b)
+    this.life[i]=this.span[i]=life;this.force[i*2]=gravity;this.force[i*2+1]=drag
   }
-  for(const s of [-1,1]) currents.push(current(beam,v(0,0,0),v(s*.25,0,-1),0x4effff,.031,.26,20))
-  let flicker=-1
-  return (h,t)=>{
-    charge.visible=h.charge>0
-    beam.visible=h.beam>0
-    if(!beam.visible&&!charge.visible) return
-    if(beam.visible) {
-      beam.position.set(.035,1.49,-.71)
-      const scale=Math.min(1,h.beam*11)
-      beam.scale.set(scale,scale,17.3)
-      // Sprites and the muzzle sphere retain their world-space depth.
-      core.scale.z=1/17.3;tip.scale.z=1/17.3
-      tip.material.opacity=scale
+  // A spray around a direction. spread 0 is a jet and 1 is a full sphere.
+  burst(p,n,{dir=[0,1,0],spread=1,speed=[2,7],life=[.25,.6],size=[.04,.1],colors=[0xffffff],radius=0,...rest}={}) {
+    for(let i=0;i<n;i++) {
+      const a=rand(0,TAU),u=rand(-1,1),k=Math.sqrt(1-u*u),s=rand(...speed)
+      let x=Math.cos(a)*k,y=u,z=Math.sin(a)*k
+      const ox=x*radius,oy=y*radius,oz=z*radius
+      x=x*spread+dir[0];y=y*spread+dir[1];z=z*spread+dir[2]
+      const l=Math.hypot(x,y,z)||1
+      this.one(p.x+ox,p.y+oy,p.z+oz,x/l*s,y/l*s,z/l*s,{color:colors[i%colors.length],size:rand(...size),life:rand(...life),...rest})
     }
-    if(charge.visible) {
-      band.scale.setScalar(.8+h.charge)
-      crown.scale.setScalar(1.8+h.charge*2)
+  }
+  update(dt) {
+    let any=false
+    for(let i=0;i<this.max;i++) {
+      if(this.life[i]<=0) continue
+      any=true
+      const l=this.life[i]-=dt,d=Math.exp(-this.force[i*2+1]*dt),P=this.pos.array,V=this.vel.array,o=i*3
+      V[o]*=d;V[o+1]=V[o+1]*d-this.force[i*2]*dt;V[o+2]*=d
+      P[o]+=V[o]*dt;P[o+1]+=V[o+1]*dt;P[o+2]+=V[o+2]*dt
+      const floor=ground(P[o],P[o+2])+.05
+      if(this.force[i*2]>0&&P[o+1]<floor) {P[o+1]=floor;V[o+1]*=-.35;V[o]*=.6;V[o+2]*=.6}
+      this.look.array[i*4+2]=Math.max(0,l/this.span[i])
     }
-    if(Math.abs(t-flicker)>.052) {
-      flicker=t
-      for(const redraw of (beam.visible?currents:arcs)) redraw()
+    this.mesh.visible=any
+    if(any) for(const a of [this.pos,this.vel,this.look,this.color]) a.needsUpdate=true
+  }
+  clear() {this.life.fill(0);for(let i=0;i<this.max;i++) this.look.array[i*4+2]=0;this.look.needsUpdate=true}
+}
+
+// ------------------------------------------------------------------ marks that hug the ground
+const DECAL={ring:0,circle:1,fan:2,lane:3,gate:4,scorch:5,sun:6,leaf:7}
+const decalShader=()=>shader(`
+  uniform float k,mode,time,seed,aspect,alpha;uniform vec3 color;varying vec2 vUv;
+  void main(){
+    vec2 p=vUv*2.-1.;float r=length(p),a=atan(p.y,p.x),v=0.,w=0.;vec3 c=color;
+    float ragged=fbm(vec2(a*2.2+seed,r*3.-time*.6));
+    if(mode<.5){ // shock ring
+      float e=1.-pow(1.-k,2.6),d=abs(r-e*.93);
+      v=(smoothstep(.10*(1.-k)+.02,0.,d)+smoothstep(.34,0.,e*.93-r)*step(r,e*.93)*.42*ragged*1.6)*(1.-k);w=smoothstep(.03,0.,d)*(1.-k);
+    }else if(mode<1.5){ // danger circle
+      v=smoothstep(.055,.03,abs(r-.95))+step(r,.95)*(.20+.10*sin(time*22.)*k);v+=smoothstep(.03,.0,abs(r-k*.95))*.9+step(r,k*.95)*.26;w=smoothstep(.02,0.,abs(r-k*.95))*.7;
+    }else if(mode<2.5){ // danger fan, facing +y
+      float t=abs(atan(p.x,p.y)),in_=step(t,1.32)*step(r,.95);
+      v=in_*.2+in_*smoothstep(.05,.02,abs(r-.93))+smoothstep(.03,.01,abs(t-1.30)*r)*step(r,.95)+in_*step(r,k*.95)*.3;w=in_*smoothstep(.025,0.,abs(r-k*.95))*.7;
+    }else if(mode<3.5){ // danger lane
+      vec2 q=vUv;float sx=min(q.x,1.-q.x)/aspect,chev=fract(q.y*max(2.,1.4/aspect)-time*2.4+abs(q.x-.5)*1.);
+      v=.17+smoothstep(.05,.02,sx)*.8+step(q.y,k)*.22+smoothstep(.55,.7,chev)*.26;v*=smoothstep(0.,.12,q.y)*smoothstep(1.,.88,q.y);w=smoothstep(.02,0.,abs(q.y-k))*.6;
+    }else if(mode<4.5){ // shadow gate
+      float open=smoothstep(0.,.18,k)*(1.-smoothstep(.72,1.,k)),rr=r/max(.01,open);
+      float swirl=fbm(vec2(a*1.5+rr*5.-time*5.,rr*4.+time*1.5));
+      float hole=smoothstep(.92,.62,rr);w=smoothstep(.12,0.,abs(rr-.82+swirl*.1))*.55*open;
+      c=mix(color,vec3(.03,.0,.07),hole*(.55+.45*smoothstep(.5,.2,swirl)));float ga=max(hole*.96,smoothstep(1.1,.8,rr)*(.4+swirl))*open*step(rr,1.15);
+      gl_FragColor=vec4((c+vec3(1.)*w)*ga+color*smoothstep(1.2,.8,rr)*open*.4*swirl,ga);return;
+    }else if(mode<5.5){ // scorch
+      float s=smoothstep(.95,.25,r+ragged*.45-.1)*(1.-k*k);float veins=smoothstep(.09,.0,abs(fbm(p*3.+seed)-.5))*(1.-smoothstep(0.,.55,k));
+      gl_FragColor=vec4(color*veins*s*1.5+vec3(.07,.03,.03)*s*.55,s*.55);return;
+    }else if(mode<6.5){ // sun wheel
+      float e=1.-pow(1.-min(1.,k*2.4),3.),rr=r/max(.02,e),turn=a+time*.9;
+      float spoke=smoothstep(.10,.03,abs(fract(turn*12./6.2831853+.5)-.5)*rr*.52)*step(.3,rr)*step(rr,.80);
+      float rays=step(.88,rr)*step(rr,.88+.12*abs(fract(turn*24./6.2831853)*2.-1.));
+      v=spoke*.75+rays+smoothstep(.03,.012,abs(rr-.84))+smoothstep(.03,.012,abs(rr-.30))+smoothstep(.02,.008,abs(rr-.76))*.6+smoothstep(.95,0.,rr)*.16;v*=1.-smoothstep(.6,1.,k);w=v*.35;
+    }else{ // healing lotus
+      float e=1.-pow(1.-min(1.,k*2.6),3.),rr=r/max(.02,e);
+      float petal=.60+.32*abs(cos(a*4.+time*.35)),inner=.34+.2*abs(cos(a*4.+.785-time*.35));
+      v=smoothstep(.035,.01,abs(rr-petal))+smoothstep(.03,.01,abs(rr-inner))+step(rr,petal)*.20+step(rr,inner)*.16+smoothstep(.02,.008,abs(rr-.97))*.7;v*=1.-smoothstep(.66,1.,k);w=v*.25;
     }
+    v=clamp(v,0.,1.)*alpha;w*=alpha;
+    gl_FragColor=vec4(c*v+vec3(1.,.96,.88)*w,v*.62);
+  }`,{k:0,mode:0,time:0,seed:0,aspect:1,alpha:1,color:tint(0xffffff)})
+class Decal {
+  constructor(scene,cells=22) {
+    this.geo=new T.PlaneGeometry(2,2,cells,cells);this.base=this.geo.attributes.position.array.slice()
+    this.mesh=new T.Mesh(this.geo,decalShader());this.mesh.frustumCulled=false;this.mesh.renderOrder=3;this.mesh.visible=false
+    scene.add(this.mesh);this.u=this.mesh.material.uniforms
+  }
+  // Height follows the terrain, so a marker never sinks into a slope.
+  place(mode,x,z,w,d=w,angle=0,color=0xffffff,rise=.09) {
+    const p=this.geo.attributes.position,s=Math.sin(angle),c=Math.cos(angle),lane=mode==='lane'
+    for(let i=0;i<p.count;i++) {
+      const u=this.base[i*3]*w,v=(this.base[i*3+1]+(lane?1:0))*d*(lane?.5:1)
+      const X=x+u*c-v*s,Z=z-u*s-v*c
+      p.setXYZ(i,X,ground(X,Z)+rise,Z)
+    }
+    p.needsUpdate=true
+    this.u.mode.value=DECAL[mode];this.u.color.value=tint(color);this.u.aspect.value=lane?w*2/d:1
+    this.mesh.visible=true
+    return this
   }
 }
 
-export function flyingBlast(scene) {
-  const root=group(scene)
-  const flame=new T.Mesh(new T.IcosahedronGeometry(.39,1),light(0xb35fff,.86))
-  root.add(flame)
-  root.add(new T.Mesh(new T.SphereGeometry(.21,16,8),light(white)))
-  glow(root,0,0,0,0x9d44ff,2.75)
-  const trails=[]
-  for(let i=0;i<3;i++) {
-    const trail=new T.Mesh(new T.CylinderGeometry(.17-i*.04,.004,2.4,10),light(i?0xf9ceff:0xa75aff,.74))
-    trail.rotation.x=-PI/2
-    trail.position.set(0,0,1.24)
-    root.add(trail);trails.push(trail)
+const ballShader=(core,rim)=>shader(`
+  uniform float time,alpha;uniform vec3 core,rim;varying vec3 vN,vE,vP;
+  void main(){
+    float f=1.-abs(dot(vN,vE)),n=fbm(vP.xy*4.+vec2(time*3.,-time*2.))*.6+fbm(vP.zy*5.-time*2.5)*.5;
+    float a=clamp(.55+n*.5,0.,1.)*alpha;vec3 c=mix(core,rim,smoothstep(.1,.75,f+n*.35-.2));
+    c+=vec3(1.)*smoothstep(.55,.0,f)*.8;gl_FragColor=vec4(c*a,a*.8);
+  }`,{time:0,alpha:1,core:tint(core),rim:tint(rim)},ROUND)
+function orbMesh(scene,size,core,rim,halo) {
+  const root=group(scene),ball=new T.Mesh(new T.IcosahedronGeometry(size,3),ballShader(core,rim))
+  ball.renderOrder=7
+  root.add(ball);root.halo=glow(root,0,0,0,halo,size*7,.85);root.ball=ball;root.visible=false
+  return root
+}
+
+export function createEffects(scene,reduced) {
+  const sparks=new Sparks(scene)
+  const light=new T.PointLight(0xffffff,0,16,1.6);scene.add(light)
+  const live=[],pools={}
+  let trauma=0,kick=0,clock=0,view=null
+  const at=(p,y=1)=>new T.Vector3(p.x,ground(p.x,p.z)+y,p.z)
+  const n=count=>Math.ceil(count*(reduced?.45:1))
+  // Pooled objects run a short timeline, then wait to be used again.
+  function timed(kind,make,seconds,update,delay=0) {
+    const pool=pools[kind]??=[],item=pool.pop()||make()
+    const entry={kind,item,seconds,update,t:-delay}
+    live.push(entry)
+    if(delay) (item.mesh||item).visible=false
+    return item
   }
-  return (orb,t)=>{
-    root.visible=!!orb
-    if(!orb) return
-    root.position.set(orb.x,ground(orb.x,orb.z)+1.46,orb.z)
-    root.rotation.set(0,orb.angle,t*14)
-    flame.rotation.y=t*11
-    trails[1].position.x=.22;trails[2].position.x=-.22
-    root.scale.z=clamp((19-orb.range)/2.4,.25,1)
+  function flash(p,color,power,y=1.2) {
+    light.position.set(p.x,ground(p.x,p.z)+y,p.z);light.color.setHex(color);light.intensity=Math.max(light.intensity,power*(reduced?.4:1))
+  }
+  const shake=v=>{if(!reduced) trauma=Math.min(1,Math.max(trauma,v))}
+  function decal(mode,p,size,seconds,color,{alpha=1,delay=0,rise}={}) {
+    timed('decal',()=>new Decal(scene),seconds,(d,k)=>{
+      if(!d.mesh.visible) {d.place(mode,p.x,p.z,size,size,0,color,rise);d.u.seed.value=rand(0,40);d.u.alpha.value=alpha}
+      d.u.k.value=k;d.u.time.value=clock
+    },delay)
+  }
+  // Crossed streaks at the point of contact, drawn over everything so a hit is never missed.
+  const starShader=()=>{const m=shader(`uniform float k,seed;uniform vec3 color;varying vec2 vUv;
+      void main(){vec2 p=vUv*2.-1.;float r=length(p),a=atan(p.y,p.x),v=0.;
+        for(float i=0.;i<7.;i++){float w=hash(vec2(i,seed)),d=a-(i+w*.7)*.8976;d=abs(atan(sin(d),cos(d)));v+=smoothstep(.10+.06*w,0.,d*(.6+r))*smoothstep(.45+w*.55,.0,r);}
+        float ring=smoothstep(.09,0.,abs(r-.25-k*.6))*.5;v=(v+smoothstep(.34,.0,r)*1.4)*(1.-k)+ring*(1.-k);
+        v=clamp(v,0.,1.);gl_FragColor=vec4(mix(color,vec3(1.),v*v)*v,v*.75);}`,{k:0,seed:0,color:tint(0xffffff)});m.depthTest=false;return m}
+  function star(p,size,color,seconds=.17,delay=0) {
+    timed('star',()=>{const m=new T.Mesh(new T.PlaneGeometry(2,2),starShader());m.renderOrder=11;scene.add(m);return m},seconds,(m,k)=>{
+      if(!m.visible) {m.position.copy(p);if(view) m.quaternion.copy(view.quaternion);m.rotateZ(rand(0,6));m.scale.setScalar(size);m.material.uniforms.color.value=tint(color);m.material.uniforms.seed.value=rand(0,50);m.visible=true}
+      m.material.uniforms.k.value=k
+    },delay)
+  }
+  const boomShader=()=>shader(`uniform float k,time;uniform vec3 core,rim;varying vec3 vN,vE,vP;
+    void main(){float f=1.-abs(dot(vN,vE)),n=fbm(vP.xy*3.+time)*.6+fbm(vP.zx*3.7-time)*.6;if(n<k*1.15-.1)discard;
+      float e=smoothstep(.16,.0,n-k*1.15+.1),a=(1.-k*k)*(.35+f*.65);vec3 c=mix(core,rim,f)+vec3(1.)*(1.-k)*(1.-f)*.6+rim*e;gl_FragColor=vec4(c*a,a*.55);}`,{k:0,time:0,core:tint(0),rim:tint(0)},ROUND)
+  function boom(p,size,core,rim,seconds=.34,delay=0) {
+    timed('boom',()=>{const m=new T.Mesh(new T.IcosahedronGeometry(1,4),boomShader());m.renderOrder=6;scene.add(m);return m},seconds,(m,k)=>{
+      const u=m.material.uniforms
+      if(!m.visible) {m.position.copy(p);m.rotation.set(rand(0,6),rand(0,6),0);u.core.value=tint(core);u.rim.value=tint(rim);m.visible=true}
+      m.scale.setScalar(size*(.25+.75*(1-(1-k)**3)));u.k.value=k;u.time.value=clock*1.5
+    },delay)
+  }
+  const boltShader=()=>shader('uniform float k;uniform vec3 color;varying vec2 vUv;void main(){float d=abs(vUv.y*2.-1.),core=smoothstep(.34,.12,d),halo=pow(1.-d,2.2);float a=(1.-k)*(.75+.25*sin(k*70.));gl_FragColor=vec4((color*halo+vec3(1.)*core)*a,(core*.7+halo*.35)*a);}',{k:0,color:tint(0xffffff)})
+  function bolt(from,to,color,width=.34,seconds=.26,delay=0,wild=.5) {
+    const N=18
+    timed('bolt',()=>{const m=new T.Mesh(new T.PlaneGeometry(1,1,N,1),boltShader());m.frustumCulled=false;m.renderOrder=10;scene.add(m);return m},seconds,(m,k)=>{
+      const phase=Math.floor(k*4)
+      if(m.visible&&m.phase===phase) {m.material.uniforms.k.value=k;return}
+      m.phase=phase;m.visible=true;m.material.uniforms.color.value=tint(color);m.material.uniforms.k.value=k
+      const pts=[]
+      for(let i=0;i<=N;i++) {const v=from.clone().lerp(to,i/N),j=Math.sin(PI*i/N)**.4*wild;if(i&&i<N) v.add(new T.Vector3(rand(-j,j),rand(-j,j)*.5,rand(-j,j)));pts.push(v)}
+      const eye=view?.position||new T.Vector3(),P=m.geometry.attributes.position,s=new T.Vector3(),e=new T.Vector3()
+      pts.forEach((v,i)=>{
+        s.subVectors(pts[Math.min(N,i+1)],pts[Math.max(0,i-1)]);e.subVectors(eye,v);s.cross(e).normalize().multiplyScalar(width*(.75+.25*Math.sin(PI*i/N)))
+        P.setXYZ(i,v.x+s.x,v.y+s.y,v.z+s.z);P.setXYZ(i+N+1,v.x-s.x,v.y-s.y,v.z-s.z)
+      });P.needsUpdate=true
+    },delay)
+  }
+  const sky=(p,color,delay=0,width=.5)=>{
+    const foot=at(p,.1),top=foot.clone().add(new T.Vector3(rand(-2,2),13,rand(-2,2)))
+    bolt(top,foot,color,width,.3,delay,.9)
+    if(!reduced) for(let i=0;i<2;i++) {const m=top.clone().lerp(foot,.35+.25*i);bolt(m,m.clone().add(new T.Vector3(rand(-3,3),-3,rand(-2,2))),color,width*.4,.22,delay+.02,.5)}
+  }
+  const pillarShader=()=>shader('uniform float k,time;uniform vec3 color;varying vec2 vUv;void main(){float x=abs(fract(vUv.x*2.)-.5)*2.,n=fbm(vec2(vUv.x*9.,vUv.y*5.+time*7.));float grow=smoothstep(0.,.22,k)*(1.-smoothstep(.45,1.,k));float a=grow*(.45+n*.75)*smoothstep(1.,.75,vUv.y);gl_FragColor=vec4(mix(color,vec3(1.,.98,.85),n*.8)*a,a*.5);}',{k:0,time:0,color:tint(0xffc030)})
+  function sunbeam(p,size,delay) {
+    timed('pillar',()=>{const m=new T.Mesh(new T.CylinderGeometry(1,1,1,22,1,true),pillarShader());m.renderOrder=6;scene.add(m);return m},.75,(m,k)=>{
+      if(!m.visible) {m.visible=true;m.position.copy(at(p,9))}
+      const w=size*(k<.25?.3+2.8*k:1-(k-.25)*.9);m.scale.set(w,18,w);m.material.uniforms.k.value=k;m.material.uniforms.time.value=clock
+    },delay)
+    boom(at(p,1),size*1.8,0xfff3b0,0xff8a10,.45,delay+.1);decal('ring',p,size*3,.5,0xffc030,{delay:delay+.1})
+  }
+
+  // -------------------------------------------------- standing effects
+  const marks=Array.from({length:7},()=>new Decal(scene))
+  const shots=[0,1,2].map(()=>orbMesh(scene,.3,0xe8ffff,0x18b8ff,0x35d0ff)),orbs=Array.from({length:12},()=>orbMesh(scene,.27,0x3a0a5a,0xff3ce0,0xc040ff))
+  const gather=orbMesh(scene,.3,0xf0ffff,0x20c0ff,0x40d8ff)
+  const beamRoot=group(scene);beamRoot.visible=false
+  const beamMat=(core)=>shader(`uniform float time,power;varying vec2 vUv;
+    void main(){float n=fbm(vec2(vUv.x*8.,vUv.y*7.+time*9.)),swirl=.5+.5*sin(vUv.x*12.566+vUv.y*26.+time*32.);
+      float a=power*${core?'(.8+n*.4)':'(n*.65+swirl*.28)'}*smoothstep(0.,.025,vUv.y);
+      vec3 c=${core?'mix(vec3(.65,.97,1.),vec3(1.),.55+n*.4)':'mix(vec3(.02,.38,1.),vec3(.35,.95,1.),n+swirl*.35)'};gl_FragColor=vec4(c*a*1.15,a*${core?'.9':'.5'});}`,{time:0,power:1})
+  const beamParts=[[.17,true],[.40,false],[.62,false]].map(([r,core],i)=>{
+    const m=new T.Mesh(new T.CylinderGeometry(r,r*.72,1,20,1,true),beamMat(core));m.geometry.translate(0,.5,0);m.rotation.x=-PI/2;m.renderOrder=7+(core?1:0);if(i===2) m.material.uniforms.power.value=.45;beamRoot.add(m);return m
+  })
+  const muzzle=glow(beamRoot,0,0,-.05,0x7ae8ff,2.6),blade=glow(scene,0,0,0,0xffd54a,1,.0),bladeLine=[0,1,2].map(()=>glow(scene,0,0,0,0xffb020,.8,0))
+  // Four stone wheels, after the chariot at Hampi, orbit while the shield holds.
+  const wheels=group(scene);wheels.visible=false
+  for(let i=0;i<4;i++) {
+    const hub=group(wheels),w=group(hub);hub.rotation.y=i*PI/2;w.position.set(0,1.05,-2.15)
+    const rim=new T.TorusGeometry(.62,.13,8,26),inner=new T.TorusGeometry(.4,.045,6,22)
+    part(w,rim,0xa8713f);part(w,inner,0x7a4a2a);part(w,new T.TorusGeometry(.2,.09,6,16),0xd09a5c)
+    for(let j=0;j<8;j++) {const s=box(w,0x8f5c34,Math.sin(j*PI/4)*.36,Math.cos(j*PI/4)*.36,0,.085,.44,.12);s.rotation.z=-j*PI/4;const knob=box(w,0xe0ac68,Math.sin((j+.5)*PI/4)*.63,Math.cos((j+.5)*PI/4)*.63,0,.12,.12,.32);knob.rotation.z=-(j+.5)*PI/4}
+    gem(w,0xffc03a,0,0,0,.15,.15,.2);fuse(w)
+  }
+  const dome=new T.Mesh(new T.IcosahedronGeometry(1.75,4),shader('uniform float time,alpha;varying vec3 vN,vE,vP;void main(){float f=pow(1.-abs(dot(vN,vE)),2.4),b=smoothstep(.93,1.,sin(vP.y*9.-time*5.));float a=(f*.55+b*.10)*alpha;gl_FragColor=vec4(vec3(.35,.92,1.)*a,a*.35);}',{time:0,alpha:1},ROUND))
+  dome.renderOrder=7;dome.visible=false;scene.add(dome)
+  // Thorned vines sprout around rooted demons.
+  const vineGeo=mergeGeometries(Array.from({length:7},(_,i)=>{
+    const a=i*TAU/7,r=.95,pts=[];for(let j=0;j<=7;j++) {const u=j/7,b=a+u*1.9;pts.push(new T.Vector3(Math.cos(b)*r*(1.12-u*.35),u*(1.1+.5*(i%2)),Math.sin(b)*r*(1.12-u*.35)))}
+    const g=new T.TubeGeometry(new T.CatmullRomCurve3(pts),14,.075,6);const p=g.attributes.position;for(let j=0;j<=14;j++) {const c=new T.CatmullRomCurve3(pts).getPointAt(j/14),k=1-(j/14)**2*.92;for(let q=0;q<7;q++) {const v=j*7+q;p.setXYZ(v,c.x+(p.getX(v)-c.x)*k,c.y+(p.getY(v)-c.y)*k,c.z+(p.getZ(v)-c.z)*k)}}
+    return g
+  }))
+  const vines=Array.from({length:6},()=>{const m=new T.Mesh(vineGeo,new T.MeshLambertMaterial({color:0x3fae35,emissive:0x1c5a12}));m.castShadow=true;m.visible=false;scene.add(m);return m})
+  const pickups=Array.from({length:10},()=>{const g=group(scene);g.visible=false;g.heart=new T.Mesh(new T.ExtrudeGeometry(new T.Shape().moveTo(0,-.28).bezierCurveTo(-.5,.05,-.3,.38,0,.16).bezierCurveTo(.3,.38,.5,.05,0,-.28),{depth:.1,bevelSize:.04,bevelThickness:.04,bevelSegments:2}).center(),new T.MeshLambertMaterial({color:0xff3248,emissive:0x8a0a1c}));g.orb=new T.Mesh(new T.OctahedronGeometry(.2),new T.MeshLambertMaterial({color:0x4fe0ff,emissive:0x0a7ab0}));g.add(g.heart,g.orb);g.halo=glow(g,0,0,0,0xffffff,1.4,.6);return g})
+  let emitGap=0,wheelSpin=0
+
+  return {
+    sparks,
+    get trauma() {return trauma},
+    hit({e,damage,heavy,angle,source,x,z}) {
+      const tall=e.boss?2.5:e.type==='brute'?1.6:1.15,p=at({x:x+Math.sin(angle)*e.radius*.7,z:z+Math.cos(angle)*e.radius*.7},tall)
+      const color=source==='beam'?0x35d8ff:source==='wheel'?0xffd9a0:source==='power'?0xffc030:heavy?0xffc23a:0x9af0ff
+      if(source==='beam') {sparks.burst(p,n(3),{dir:[-Math.sin(angle)*.4,.6,-Math.cos(angle)*.4],spread:.8,speed:[3,8],colors:[color,0xffffff]});return}
+      star(p,(heavy?1.75:1.15)*(e.boss?1.4:1),color,heavy?.22:.16)
+      sparks.burst(p,n(heavy?30:15),{dir:[-Math.sin(angle)*1.4,.55,-Math.cos(angle)*1.4],spread:.8,speed:[4,heavy?17:12],life:[.18,.48],size:[.035,.08],stretch:.16,colors:[color,0xffffff,0xffe28a],drag:4})
+      sparks.burst(p,n(heavy?7:4),{speed:[.8,2.6],life:[.3,.6],size:[.22,.46],colors:[e.type==='brute'?0xff7a5a:0xa45cf0],soft:1,gravity:-1,drag:3})
+      flash(p,color,heavy?34:15)
+      shake(clamp(damage/110,.16,.5))
+    },
+    defeat(e) {
+      const p=at(e,e.boss?2.4:1)
+      sparks.burst(p,n(e.boss?120:42),{speed:[2,e.boss?15:8],life:[.4,1.1],size:[.05,.15],colors:[0xb44dff,0xff7ae0,0xffd257],gravity:4,radius:e.radius*.6})
+      sparks.burst(p,n(14),{speed:[.6,2.4],life:[.5,1.1],size:[.4,.85],colors:[0x5a2a90,0x3a1660],soft:1,gravity:-2,drag:2,radius:e.radius*.5})
+      decal('ring',e,e.boss?8:2.6,.45,0xc070ff)
+      if(e.boss) {boom(p,4,0xffd060,0xff7a20,.55);shake(1)}
+    },
+    gate(e) {
+      const r=e.radius*2.3
+      decal('gate',e,r,1.25,0x9a35ff,{rise:.12})
+      sparks.burst(at(e,.2),n(24),{dir:[0,1.4,0],spread:.5,speed:[2,7],life:[.4,1],size:[.05,.13],colors:[0xb44dff,0xff7ae0,0x6a2aff],gravity:-1.5,drag:1.5,radius:r*.4})
+      sparks.burst(at(e,.3),n(8),{dir:[0,1,0],spread:.6,speed:[.6,2],life:[.6,1.1],size:[.5,.95],colors:[0x3a1660,0x24103c],soft:1,gravity:-1.5,radius:r*.3})
+      flash(e,0xa040ff,18)
+    },
+    crash(p) {
+      decal('ring',p,4.3,.42,0x6fe4ff);decal('scorch',p,2,1.6,0x4ad8ff)
+      sky(p,0x4fd8ff,0,.42);sparks.burst(at(p,.2),n(34),{dir:[0,1,0],spread:1,speed:[4,13],colors:[0x7fe8ff,0xffffff,0xe0b070],stretch:.12});dust(p,9)
+      flash(p,0x60dcff,60);shake(.55);kick=Math.max(kick,.35)
+    },
+    slam(p,targets) {
+      decal('ring',p,9,.6,0xffcf3a);decal('ring',p,6,.45,0xffffff,{delay:.07,alpha:.7});decal('scorch',p,4.2,2.6,0xffa020);decal('sun',p,6,.95,0xffb020,{alpha:.75})
+      boom(at(p,.6),3.4,0xffffff,0xffb020,.42)
+      sky(p,0xffd23a,0,.85);sky({x:p.x+.5,z:p.z},0xffffff,.05,.4)
+      targets.slice(0,6).forEach((e,i)=>{bolt(at(p,1.2),at(e,1.2),0xffd84a,.26,.3,.02+i*.02,.45);if(i<4) sky(e,0xffe060,.06+i*.045,.4)})
+      sparks.burst(at(p,.3),n(80),{dir:[0,.9,0],speed:[5,19],life:[.35,.9],size:[.05,.13],colors:[0xffd23a,0xffffff,0xff8a1a],stretch:.13});dust(p,20)
+      flash(p,0xffd060,150);shake(.95);kick=1
+    },
+    swing(p,index) {if(index===2) decal('ring',p,2.7,.24,0x9aecff,{alpha:.3})},
+    launch(p) {const v=at(p,1.5);star(v,.95,0x35d8ff,.16);sparks.burst(v,n(16),{dir:[-Math.sin(p.angle)*1.6,.1,-Math.cos(p.angle)*1.6],spread:.7,speed:[4,12],life:[.14,.34],colors:[0x35d8ff,0xffffff]});flash(p,0x40d0ff,26,1.5);shake(.14)},
+    blast(p) {
+      const v=at(p,1.3)
+      boom(v,1.95,0xa8f0ff,0x0a7cff,.3);decal('ring',p,3.7,.38,0x4ad0ff);decal('scorch',p,1.7,1.3,0x35c8ff);star(v,2.1,0x5ae0ff,.2)
+      sparks.burst(v,n(44),{speed:[4,14],life:[.2,.6],colors:[0x35d8ff,0xffffff,0x3a7aff],stretch:.14,drag:3});flash(p,0x40d0ff,80,1.4);shake(.42)
+    },
+    dash(p) {dust(p,7);sparks.burst(at(p,.9),n(12),{dir:[Math.sin(p.angle),.05,Math.cos(p.angle)],spread:.35,speed:[3,9],life:[.14,.3],colors:[0x7fe8ff,0xffffff],stretch:.2,gravity:0,radius:.35})},
+    perfect(p) {decal('ring',p,5.5,.5,0x7ff4ff);star(at(p,1.2),2,0x7ff4ff,.28);sparks.burst(at(p,1.1),n(30),{speed:[3,9],colors:[0x7ff4ff,0xffffff],gravity:0,drag:3})},
+    deflect(p) {const v=at(p,1.3);star(v,1.5,0xffffff,.2);sparks.burst(v,n(20),{speed:[4,11],colors:[0xff7ae0,0xffffff,0x7fe8ff]});flash(p,0xffffff,40);shake(.25)},
+    pop(p) {const v=at(p,1.25);boom(v,.95,0xffd0ff,0xb030ff,.25);sparks.burst(v,n(14),{speed:[2,7],colors:[0xff5ae8,0xb44dff]})},
+    block(p,h) {const v=at({x:h.x+(p.x-h.x)*.4,z:h.z+(p.z-h.z)*.4},1.2);star(v,1.6,0x7ff4ff,.22);sparks.burst(v,n(18),{speed:[3,10],colors:[0x7ff4ff,0xffe0b0]});shake(.25)},
+    smash(p) {
+      decal('ring',p,p.r*1.35,.45,p.boss?0xff5a3a:0xffa05a);decal('scorch',p,p.r*.9,1.8,p.boss?0xff4a1a:0xff8030);dust(p,p.boss?24:13)
+      sparks.burst(at(p,.2),n(p.boss?46:22),{dir:[0,1,0],speed:[3,p.boss?13:9],colors:[0xff8a3a,0xffd08a,0x8a5a3a],size:[.05,.14],life:[.3,.8]});flash(p,0xff6a30,p.boss?70:34);shake(p.boss?.7:.4)
+    },
+    lash(e) {if(e.type==='imp') sparks.burst(e.tip||at(e,1.1),n(5),{speed:[1,4],colors:[0xff7ae0,0xffffff],life:[.12,.25]});else dust(e,8)},
+    roar(e) {decal('ring',e,11,.8,0xc060ff);decal('ring',e,7,.6,0xff5a7a,{delay:.12});sparks.burst(at(e,2.5),n(40),{speed:[4,12],colors:[0xb44dff,0xff5a7a],gravity:0,drag:2});flash(e,0xb040ff,70,3);shake(.55)},
+    stagger(e) {star(at(e,3),3.4,0xffe060,.35);decal('ring',e,6,.5,0xffe060);shake(.5)},
+    hurt(p) {const v=at(p,1.3);star(v,1.4,0xff4a3a,.2);sparks.burst(v,n(18),{speed:[3,9],colors:[0xff5a3a,0xffd08a]});shake(.5)},
+    charged(h) {decal('ring',h,3.4,.4,0xffd23a);star(at(h,3),1.7,0xffe88a,.28);flash(h,0xffd23a,45,3)},
+    release(h) {dust(h,6)},
+    invoke(h) {decal('ring',h,2.6,.35,0xffffff,{alpha:.6});sparks.burst(at(h,.3),n(26),{dir:[0,1.3,0],spread:.5,speed:[2,7],gravity:-3,colors:[0xffe9a0,0xffffff],radius:.7})},
+    power(i,h,struck) {
+      if(i===0) {
+        decal('leaf',h,9,1.7,0x62e84a);decal('ring',h,9.5,.7,0x9aff6a);flash(h,0x70ff50,60,2)
+        sparks.burst(at(h,.4),n(90),{dir:[0,.7,0],speed:[2,11],life:[.7,1.7],size:[.07,.17],colors:[0x7dff4a,0xd8ff8a,0xffe45a,0x2fbf3a],stretch:.05,gravity:1.2,drag:2.4,radius:.8})
+      } else if(i===1) {
+        decal('ring',h,6,.55,0x7ff0ff);decal('ring',h,4,.45,0xffe0b0,{delay:.08});dust(h,18);shake(.4);flash(h,0x60e8ff,50,1.5)
+        sparks.burst(at(h,.3),n(40),{dir:[0,1,0],speed:[3,10],size:[.08,.2],colors:[0xd9b48a,0x9a7350,0x7ff0ff],life:[.4,.9],stretch:.02})
+      } else {
+        decal('sun',h,12,1.9,0xffa818,{alpha:.75});decal('ring',h,17,.95,0xffd257);boom(at(h,1.2),4,0xffffff,0xffa01a,.5);flash(h,0xffc040,105,4);shake(.9);kick=1
+        struck.slice(0,9).forEach((p,k)=>sunbeam(p,p.boss?2:.8,k*.055))
+        sparks.burst(at(h,1.4),n(110),{speed:[5,22],life:[.4,1.1],size:[.06,.16],colors:[0xffd23a,0xfff3b0,0xff7a1a],gravity:2,drag:2.5})
+      }
+    },
+    pickup(p,color) {star(at(p,1),1,color,.2);sparks.burst(at(p,.9),n(14),{speed:[1.5,5],colors:[color,0xffffff],gravity:-2,drag:3})},
+    burst(p,color,count=20,power=3) {sparks.burst(at(p,1),n(count),{speed:[1.5,power*2.6],life:[.4,1],size:[.06,.13],colors:[color,0xffffff,color],gravity:5})},
+    wave(p,color,r) {decal('ring',p,r,.6,color)},
+    thunder(p) {sky(p,0xb070ff,0,.7);decal('ring',p,6,.5,0xb070ff);flash(p,0xb070ff,80,3);shake(.5)},
+
+    animate(g,hero,dt,real,t,camera,shot) {
+      clock+=dt;view=camera
+      const h=g.hero
+      sparks.update(dt)
+      for(let i=live.length-1;i>=0;i--) {
+        const e=live[i];e.t+=dt
+        if(e.t<0) continue
+        if(e.t>=e.seconds) {(e.item.mesh||e.item).visible=false;(pools[e.kind]??=[]).push(e.item);live.splice(i,1)}
+        else e.update(e.item,e.t/e.seconds)
+      }
+      light.intensity*=Math.exp(-real*13);if(light.intensity<.2) light.intensity=0
+      const quiet=!!shot
+      // Every incoming strike paints the exact ground it will hit.
+      let m=0
+      if(!quiet) for(const e of g.enemies) {
+        if(!e.mark||e.hp<=0||m>=marks.length) continue
+        const d=marks[m++],k=e.mark,color=e.boss?0xff2a3a:e.type==='imp'?0xff7a3a:0xff3a24
+        if(k.shape==='lane') d.place('lane',k.x,k.z,k.width/2,k.length,k.angle,color,.13)
+        else d.place(k.shape,k.x,k.z,k.r/.95,k.r/.95,k.angle||0,color,.13)
+        d.u.k.value=k.k;d.u.time.value=t;d.u.alpha.value=(e.type==='imp'?.55:.9)*Math.min(1,k.k*5)
+      }
+      for(;m<marks.length;m++) marks[m].mesh.visible=false
+      const place=(list,pool,fn)=>pool.forEach((o,i)=>{const s=quiet?null:list[i];o.visible=!!s;if(s) fn(o,s)})
+      place(g.shots,shots,(o,s)=>{
+        o.position.copy(at(s,1.42));o.ball.material.uniforms.time.value=t*1.6;o.ball.scale.set(1,1,1.5);o.rotation.y=s.angle;o.halo.scale.setScalar(2+.3*Math.sin(t*50))
+        if(dt>0) for(let i=0;i<n(3);i++) sparks.one(o.position.x+rand(-.16,.16),o.position.y+rand(-.16,.16),o.position.z+rand(-.16,.16),Math.sin(s.angle)*rand(1,5),rand(-.6,.6),Math.cos(s.angle)*rand(1,5),{color:i%2?0x35d8ff:0xc8f8ff,size:rand(.06,.15),life:rand(.15,.34),gravity:0,stretch:.1})
+      })
+      place(g.orbs,orbs,(o,s)=>{
+        o.position.copy(at(s,1.25+.08*Math.sin(t*9+s.t)));const u=o.ball.material.uniforms;u.time.value=t+s.from;u.rim.value=tint(s.friendly?0x35e8ff:0xff3ce0);o.halo.material.color.setHex(s.friendly?0x35e8ff:0xc040ff);o.halo.scale.setScalar(1.7+.25*Math.sin(t*14))
+        if(dt>0) sparks.one(o.position.x,o.position.y,o.position.z,rand(-.5,.5),rand(-.2,.8),rand(-.5,.5),{color:s.friendly?0x35e8ff:0xb44dff,size:rand(.1,.2),life:.4,gravity:0,soft:1})
+      })
+      // Power gathering in, then pouring out of, the open hand.
+      const palm=hero.palm,act=h.act,winding=!quiet&&(h.beam&&!h.beam.on||act?.name==='blast'&&!act.fired)
+      gather.visible=winding
+      if(winding) {
+        const k=h.beam?clamp(h.beam.t/HERO.beam.windup,0,1):clamp(act.t/HERO.blast.contact,0,1)
+        gather.position.copy(palm);gather.scale.setScalar(.35+k*(h.beam?1.1:.7));gather.ball.material.uniforms.time.value=t*2
+        if(dt>0) for(let i=0;i<n(h.beam?4:2);i++) {const a=rand(0,TAU),b=rand(-1,1),r=rand(.8,1.6),x=Math.cos(a)*r,y=b*r,z=Math.sin(a)*r;sparks.one(palm.x+x,palm.y+y,palm.z+z,-x*4.2,-y*4.2,-z*4.2,{color:i%2?0x35d8ff:0xffffff,size:.05,life:.22,gravity:0,drag:0,stretch:.14})}
+      }
+      const beam=!quiet&&h.beam?.on&&h.beam
+      beamRoot.visible=!!beam
+      if(beam) {
+        beamRoot.position.copy(palm);beamRoot.rotation.y=h.angle
+        const grow=Math.min(1,beam.t*9),length=Math.max(1,beam.length)*grow,pulse=1+.09*Math.sin(t*60)
+        beamParts.forEach((p,i)=>{p.scale.set(pulse*grow,length,pulse*grow);p.material.uniforms.time.value=t*(1+i*.25)})
+        muzzle.scale.setScalar(2.2+.5*Math.sin(t*47))
+        const end=palm.clone().add(new T.Vector3(-Math.sin(h.angle)*length,0,-Math.cos(h.angle)*length))
+        if(dt>0) {
+          sparks.burst(palm,n(3),{dir:[-Math.sin(h.angle)*2,.2,-Math.cos(h.angle)*2],spread:.6,speed:[5,14],life:[.12,.3],colors:[0x35d8ff,0xffffff],gravity:0})
+          sparks.burst(end,n(4),{speed:[2,8],life:[.15,.4],colors:[0x35d8ff,0xffffff]})
+        }
+        flash({x:palm.x-Math.sin(h.angle)*2,z:palm.z-Math.cos(h.angle)*2},0x40c8ff,30,1.5);shake(.2)
+      }
+      // The raised sword drinks lightning while a charge builds.
+      const charge=quiet?0:Math.min(1,h.charge/.95),burning=!quiet&&h.blaze>0
+      blade.material.opacity=charge?.35+.65*charge:0;blade.position.copy(hero.bladeB);blade.scale.setScalar(.6+2.1*charge+(charge>=1?.5*Math.sin(t*40):0))
+      bladeLine.forEach((s,i)=>{s.position.copy(hero.bladeA).lerp(hero.bladeB,(i+1)/3.4);s.material.opacity=charge?charge*.7:burning?.55:0;s.scale.setScalar(.7+.35*charge+(burning?.2*Math.sin(t*21+i*2):0));s.material.color.setHex(burning&&!charge?0xff7a1a:0xffd040)})
+      emitGap-=dt
+      if(charge&&dt>0) {
+        for(let i=0;i<n(1+charge*3);i++) {const a=rand(0,TAU),r=rand(1,2.2),x=Math.cos(a)*r,z=Math.sin(a)*r,y=rand(-1.4,.6);sparks.one(hero.bladeB.x+x,hero.bladeB.y+y,hero.bladeB.z+z,-x*3.4,-y*3.4,-z*3.4,{color:i%2?0xffd23a:0xffffff,size:.05,life:.29,gravity:0,drag:0,stretch:.14})}
+        if(emitGap<=0) {emitGap=charge>=1?.05:.13;bolt(hero.bladeB.clone(),at({x:h.x+rand(-1.5,1.5),z:h.z+rand(-1.5,1.5)},.1),0xffd84a,.09+.08*charge,.12,0,.3);if(charge>=1) sky({x:hero.bladeB.x,z:hero.bladeB.z},0xffd84a,0,.12)}
+      }
+      if(burning&&dt>0) for(let i=0;i<n(3);i++) {const p=hero.bladeA.clone().lerp(hero.bladeB,rand(0,1));sparks.one(p.x,p.y,p.z,rand(-.6,.6),rand(.8,2.6),rand(-.6,.6),{color:[0xffd23a,0xff7a1a,0xff4a10][i%3],size:rand(.07,.17),life:rand(.2,.45),gravity:-3,stretch:.08})}
+      if(!quiet&&h.regen>0&&dt>0&&rand()<.5) {const a=rand(0,TAU);sparks.one(h.x+Math.cos(a)*.7,ground(h.x,h.z)+.1,h.z+Math.sin(a)*.7,0,rand(1.4,2.8),0,{color:rand()<.5?0x8aff5a:0xfff08a,size:.08,life:.9,gravity:0,stretch:.1})}
+      const shield=quiet?0:h.shield,up=Math.min(1,shield*2.5,(8.15-shield)*4)
+      wheels.visible=dome.visible=shield>0
+      if(shield>0) {
+        wheelSpin+=dt
+        const y=ground(h.x,h.z);wheels.position.set(h.x,y,h.z);wheels.rotation.y=wheelSpin*3.4
+        for(const hub of wheels.children) {hub.children[0].rotation.set(0,PI/2,0);hub.children[0].rotateZ(wheelSpin*9);hub.children[0].scale.setScalar(Math.max(.01,up))}
+        dome.position.set(h.x,y+1.15,h.z);dome.material.uniforms.time.value=t;dome.material.uniforms.alpha.value=up*(shield<1.6&&Math.sin(t*22)>0?.35:1)
+      }
+      let v=0
+      if(!quiet) for(const e of g.enemies) if(e.root>0&&v<vines.length) {const o=vines[v++],k=Math.min(1,e.root*4,(4.05-e.root)*5+(e.boss?9:0));o.visible=true;o.position.set(e.x,ground(e.x,e.z),e.z);o.scale.set(e.radius*1.55,Math.max(.01,k)*(e.boss?2.4:1),e.radius*1.55);o.rotation.y=e.id}
+      for(;v<vines.length;v++) vines[v].visible=false
+      place(g.drops,pickups,(o,d)=>{
+        const heart=d.type==='heart',jump=d.t<.45?Math.sin(d.t/.45*PI)*1.1:0
+        o.position.copy(at(d,.75+jump+.1*Math.sin(t*4+d.x)));o.rotation.y=t*2.6;o.heart.visible=heart;o.orb.visible=!heart;o.halo.material.color.setHex(heart?0xff5a6a:0x4fe0ff);o.scale.setScalar(d.t>11?.7+.3*Math.sin(t*16):1)
+      })
+      trauma=Math.max(0,trauma-real*2.1);kick=Math.max(0,kick-real*3.4)
+      if(trauma>0) {const s=trauma*trauma*.42;camera.position.x+=Math.sin(t*71)*s;camera.position.y+=Math.sin(t*83+1)*s*.8;camera.rotation.z+=Math.sin(t*67+2)*s*.05}
+      return kick
+    },
+    clear() {
+      for(const e of live) {(e.item.mesh||e.item).visible=false;(pools[e.kind]??=[]).push(e.item)}
+      live.length=0;sparks.clear();trauma=kick=0;light.intensity=0
+    },
+  }
+  function dust(p,count) {
+    for(let i=0;i<n(count);i++) {const a=rand(0,TAU),s=rand(1.5,5);sparks.one(p.x+Math.cos(a)*.3,ground(p.x,p.z)+.15,p.z+Math.sin(a)*.3,Math.cos(a)*s,rand(.4,1.8),Math.sin(a)*s,{color:i%2?0xe8c08a:0xc79a6a,size:rand(.22,.5),life:rand(.35,.75),soft:1,gravity:-.4,drag:4})}
   }
 }
