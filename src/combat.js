@@ -2,7 +2,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {glow,group,rand,part,fuse,gem,box,PI,TAU} from './art.js'
 import {ground,clamp} from './journey.js'
-import {HERO} from './battle.js'
+import {CHARGE_TIME,HERO} from './battle.js'
 import {settings} from './settings.js'
 
 // Effects blend part additive, part solid. Pure additive light vanishes on a sunlit path.
@@ -51,9 +51,13 @@ export class SwordTrail {
         float body=pow(age,1.35)*smoothstep(.02,.55,r)*(.35+.9*grain);
         float rim=smoothstep(.84,.95,r)*(1.-smoothstep(.97,1.,r))*pow(age,.6);
         float front=smoothstep(.86,1.,age)*smoothstep(.12,.4,r)*(1.-smoothstep(.95,1.,r));
+        // Two finer cuts peel away from the bright edge as the swing fades.
+        float split=1.-age,edge=abs(r-(.82-.18*split*split));
+        float thread=(1.-smoothstep(.008,.032,edge))+.7*(1.-smoothstep(.005,.022,abs(r-.72+.38*split)));
+        thread*=smoothstep(.0,.25,age)*(1.-smoothstep(.7,1.,age));
         vec3 cool=mix(vec3(.05,.42,1.),vec3(.45,.95,1.),r),warm=mix(vec3(1.,.25,.02),vec3(1.,.83,.25),r);
-        vec3 c=mix(cool,warm,hot)*(body*1.25+rim*.6)+vec3(1.)*(rim*.95+front*.85+body*grain*.35);
-        float a=clamp(body*1.1+rim+front,0.,1.)*power;
+        vec3 c=mix(cool,warm,hot)*(body*1.25+rim*.6+thread*.5)+vec3(1.)*(rim*.95+front*.85+body*grain*.35+thread*.45);
+        float a=clamp(body*1.1+rim+front+thread,0.,1.)*power;
         gl_FragColor=vec4(c*power,a*.62);
       }`,{power:0,hot:0,time:0})
     this.mesh=new T.Mesh(geo,this.material)
@@ -149,7 +153,7 @@ class Sparks {
 }
 
 // ------------------------------------------------------------------ marks that hug the ground
-const DECAL={ripple:8,ring:0,circle:1,fan:2,lane:3,gate:4,scorch:5,sun:6,leaf:7}
+const DECAL={ring:0,circle:1,fan:2,lane:3,gate:4,scorch:5,sun:6,leaf:7,ripple:8,seal:9}
 const decalShader=()=>shader(`
   uniform float k,mode,time,seed,aspect,alpha;uniform vec3 color;varying vec2 vUv;
   void main(){
@@ -180,6 +184,20 @@ const decalShader=()=>shader(`
       float spoke=smoothstep(.10,.03,abs(fract(turn*12./6.2831853+.5)-.5)*rr*.52)*step(.3,rr)*step(rr,.80);
       float rays=step(.88,rr)*step(rr,.88+.12*abs(fract(turn*24./6.2831853)*2.-1.));
       v=spoke*.75+rays+smoothstep(.03,.012,abs(rr-.84))+smoothstep(.03,.012,abs(rr-.30))+smoothstep(.02,.008,abs(rr-.76))*.6+smoothstep(.95,0.,rr)*.16;v*=1.-smoothstep(.6,1.,k);w=v*.35;
+    }else if(mode>8.5){ // Twelve sun rays light up in pairs as power gathers.
+      float progress=abs(atan(p.x,-p.y))/3.141593;
+      float lit=1.-smoothstep(k,k+.025,progress);
+      float spoke=abs(fract(a*12./6.2831853+.5)-.5);
+      float ray=spoke*3.7+abs(r-.81)*6.;
+      float aa=max(.009,fwidth(r)*.7);
+      float band=1.-smoothstep(.018,.018+aa,abs(r-.665));
+      float rim=1.-smoothstep(.009,.009+aa,abs(r-.58));
+      float facets=1.-smoothstep(.78,1.,ray);
+      float star=1.-smoothstep(.02,.02+aa,abs(r-.47-.055*cos(12.*a+time*1.4)));
+      v=(band+facets)*(.24+.76*lit)+.58*rim+.45*star;
+      w=lit*(.25*band+.08*facets)+.36*facets*step(1.,k);
+      float opacity=clamp(v,0.,1.)*alpha;
+      gl_FragColor=vec4(c*opacity+vec3(1.)*w*alpha,opacity*.92);return;
     }else if(mode>7.5){ // a travelling ripple
       float d=r-k;v=smoothstep(.030,.0,abs(d))+smoothstep(.14,0.,-d)*step(d,0.)*(.45+.5*ragged);v*=step(r,.98);w=smoothstep(.012,0.,abs(d))*.9;
     }else{ // healing lotus
@@ -235,9 +253,10 @@ export function createEffects(scene,reduced) {
   // Pooled objects run a short timeline, then wait to be used again.
   function timed(kind,make,seconds,update,delay=0) {
     const pool=pools[kind]??=[],item=pool.pop()||make()
-    const entry={kind,item,seconds,update,t:-delay}
-    live.push(entry)
-    if(delay) (item.mesh||item).visible=false
+    // Both fresh and recycled effects initialize their transforms on first display.
+    const object=item.mesh||item
+    object.visible=false
+    live.push({kind,item,seconds,update,t:-delay})
     return item
   }
   function flash(p,color,power,y=1.2) {
@@ -327,6 +346,23 @@ export function createEffects(scene,reduced) {
   const rayParts=[[.36,true],[.85,false],[1.3,false]].map(([r,core],i)=>{const m=new T.Mesh(new T.CylinderGeometry(r,r*.6,1,22,1,true),rayMat(core));m.geometry.translate(0,.5,0);m.rotation.x=-PI/2;m.renderOrder=7+(core?1:0);if(i===2) m.material.uniforms.power.value=.4;rayRoot.add(m);return m})
   const rayEye=glow(rayRoot,0,0,-.1,0xffb050,6)
   const muzzle=glow(beamRoot,0,0,-.05,0x7ae8ff,2.6),blade=glow(scene,0,0,0,0xffd54a,1,.0),bladeLine=[0,1,2].map(()=>glow(scene,0,0,0,0xffb020,.8,0))
+  const sunSeal=new Decal(scene,8)
+  const palmSeal=new T.Mesh(new T.PlaneGeometry(2,2),decalShader())
+  palmSeal.renderOrder=10 // Keep the fine lines readable over the beam's bright core.
+  palmSeal.material.uniforms.mode.value=DECAL.seal
+  palmSeal.material.uniforms.color.value=tint(0x08baff)
+  scene.add(palmSeal)
+  const glint=new T.Mesh(new T.PlaneGeometry(1,1),shader(`
+    uniform float shine;varying vec2 vUv;
+    void main(){
+      vec2 p=abs(vUv*2.-1.);
+      float ray=min(p.x,p.y)+.07*max(p.x,p.y);
+      float core=1.-smoothstep(0.,.13,length(p));
+      float gleam=(1.-smoothstep(.015,.078,ray))*(1.-smoothstep(.2,1.,length(p)));
+      gl_FragColor=vec4((vec3(1.,.76,.33)*gleam+vec3(1.)*core)*shine,gleam*.5*shine);
+    }`,{shine:1}))
+  glint.renderOrder=9
+  scene.add(glint)
   // Four stone wheels, after the chariot at Hampi, orbit while the shield holds.
   const wheels=group(scene);wheels.visible=false
   for(let i=0;i<4;i++) {
@@ -351,6 +387,13 @@ export function createEffects(scene,reduced) {
   return {
     sparks,
     get trauma() {return trauma},
+    footfall(p,radiant) {
+      if(reduced) return
+      const origin=at(p,.08)
+      sparks.burst(origin,3,{speed:[.45,1.25],size:[.13,.23],soft:1,life:[.22,.38],gravity:1,drag:3,
+        colors:radiant?[0x7650ad,0x482e75]:[0xd59554,0xffcf85]})
+      if(radiant) sparks.burst(origin,3,{speed:[.6,1.7],size:[.025,.05],life:[.22,.4],colors:[0xffbd3a,0xffef92],gravity:2})
+    },
     hit({e,damage,heavy,angle,source,x,z}) {
       const tall=e.boss?2.5:e.type==='brute'?1.6:1.15,p=at({x:x+Math.sin(angle)*e.radius*.7,z:z+Math.cos(angle)*e.radius*.7},tall)
       const color=source==='beam'?0x35d8ff:source==='wheel'?0xffd9a0:source==='power'?0xffc030:heavy?0xffc23a:0x9af0ff
@@ -515,6 +558,15 @@ export function createEffects(scene,reduced) {
         if(dt>0) for(let i=0;i<n(h.beam?4:2);i++) {const a=rand(0,TAU),b=rand(-1,1),r=rand(.8,1.6),x=Math.cos(a)*r,y=b*r,z=Math.sin(a)*r;sparks.one(palm.x+x,palm.y+y,palm.z+z,-x*4.2,-y*4.2,-z*4.2,{color:i%2?0x35d8ff:0xffffff,size:.05,life:.22,gravity:0,drag:0,stretch:.14})}
       }
       const beam=!quiet&&h.beam?.on&&h.beam
+      palmSeal.visible=!quiet&&!!h.beam
+      if(palmSeal.visible) {
+        const k=beam?1:Math.min(1,h.beam.t/HERO.beam.windup),u=palmSeal.material.uniforms
+        palmSeal.position.copy(palm)
+        palmSeal.rotation.y=h.angle
+        palmSeal.translateZ(-.25)
+        palmSeal.scale.setScalar(.38+k*.69)
+        u.k.value=k;u.alpha.value=k*.9;u.time.value=reduced?0:clock
+      }
       beamRoot.visible=!!beam
       if(beam) {
         beamRoot.position.copy(palm);beamRoot.rotation.y=h.angle
@@ -529,7 +581,23 @@ export function createEffects(scene,reduced) {
         flash({x:palm.x-Math.sin(h.angle)*2,z:palm.z-Math.cos(h.angle)*2},0x40c8ff,30,1.5);shake(.2)
       }
       // The raised sword drinks lightning while a charge builds.
-      const charge=quiet?0:Math.min(1,h.charge/.95),burning=!quiet&&h.blaze>0,lit=!quiet&&h.radiant
+      const charge=quiet?0:Math.min(1,h.charge/CHARGE_TIME),burning=!quiet&&h.blaze>0,lit=quiet?shot.hero?.radiant:h.radiant
+      sunSeal.mesh.visible=charge>0
+      if(charge) {
+        sunSeal.place('seal',h.x,h.z,1.85,1.85,h.angle,0xffa523,.08)
+        sunSeal.u.k.value=charge;sunSeal.u.alpha.value=Math.min(.94,charge*4);sunSeal.u.time.value=reduced?0:clock
+      }
+      // The Sun Blade catches the light from hilt to tip, even on the title screen.
+      const sweep=reduced||charge?1:Math.min(1,(clock%3.6)/1.5)
+      const shine=charge||(reduced?.5:Math.sin(sweep*PI)**2)
+      glint.visible=hero.root.visible&&shine>.01&&!!(lit||burning||charge)
+      if(glint.visible) {
+        glint.position.copy(hero.bladeA).lerp(hero.bladeB,.06+.94*sweep)
+        glint.quaternion.copy(camera.quaternion)
+        glint.rotateZ(.32)
+        glint.scale.setScalar(.36+shine*.54)
+        glint.material.uniforms.shine.value=shine
+      }
       blade.material.opacity=charge?.35+.65*charge:0;blade.position.copy(hero.bladeB);blade.scale.setScalar(.6+2.1*charge+(charge>=1?.5*Math.sin(t*40):0))
       bladeLine.forEach((s,i)=>{s.position.copy(hero.bladeA).lerp(hero.bladeB,(i+1)/3.4);s.material.opacity=charge?charge*.7:burning?.55:lit?.3:0;s.scale.setScalar(.7+.35*charge+(burning?.2*Math.sin(t*21+i*2):0));s.material.color.setHex(burning&&!charge?0xff7a1a:0xffd040)})
       emitGap-=dt

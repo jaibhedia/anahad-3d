@@ -92,11 +92,13 @@ export class Figure {
     }
   }
   // `base` drives the whole body. `upper`, when given, replaces everything above the hips.
-  play(dt,base,upper,key,fade=.1) {
+  play(dt,base,upper,key,fade=.1,adjust) {
     const [name,time,loop]=base
     this.next.set(this.now)
     this.sample(this.next,name,time,loop,upper?true:undefined)
     if(upper) this.sample(this.next,...upper,false)
+    // Layer pose adjustments before the crossfade so they ease out into the next clip.
+    if(adjust) adjust(this.next,name,time)
     if(key!==this.key) {
       this.key=key;this.from.set(this.now);this.fade=0;this.fadeTime=fade
     }

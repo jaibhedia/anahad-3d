@@ -74,7 +74,7 @@ export function createScene(canvas,game) {
   }
   scene.traverse(m=>{ if(m.isInstancedMesh && m.castShadow && m.geometry.attributes.position.count>9) m.material=scenery })
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-  const fx=createEffects(scene,reduced),player=makeHero(scene)
+  const fx=createEffects(scene,reduced),player=makeHero(scene,fx)
   // Demon bodies are recycled. The first few of each kind are built before play starts.
   const bodies=[],cast=new Map()
   function body(type) {

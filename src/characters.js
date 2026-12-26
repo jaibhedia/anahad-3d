@@ -1,16 +1,18 @@
 import * as T from 'three'
 import {Figure,loadCast,traceBlade} from './figure.js'
+import {createStance} from './stance.js'
 import {SwordTrail,ghostPaint} from './combat.js'
-import {HERO,MOVES} from './battle.js'
+import {CHARGE_TIME,HERO,MOVES} from './battle.js'
 import {clamp,distance} from './journey.js'
 import {group,basic,shadow,PI} from './art.js'
 export {loadCast}
 
 const SWINGS=['slash1','slash2','slash3','slash4','cut','slam']
-export function makeHero(scene) {
+export function makeHero(scene,fx) {
   const figure=new Figure('veer',{rim:0xffe2b0,rimPower:.6}),{root}=figure
   scene.add(root)
   const paths=Object.fromEntries(SWINGS.map(name=>[name,traceBlade(figure,name)]))
+  const stance=createStance(figure)
   const trail=new SwordTrail(root)
   const blob=shadow(root,.62)
   const ghosts=[0,1,2].map(()=>{
@@ -18,7 +20,8 @@ export function makeHero(scene) {
     scene.add(ghost.root);ghost.root.visible=false
     return {ghost,life:0}
   })
-  let nextGhost=0,lastGhost=0,angle=0,lift=0
+  let nextGhost=0,lastGhost=0,angle=0,lift=0,lastStep=-1
+  const boot=new T.Vector3()
   const palm=new T.Vector3(),bladeA=new T.Vector3(),bladeB=new T.Vector3()
   return {root,figure,palm,bladeA,bladeB,animate(h,t,dt,foes=[]) {
     // The body turns quickly rather than snapping, so target switches stay readable.
@@ -27,7 +30,7 @@ export function makeHero(scene) {
     root.rotation.y=angle
     const act=h.act,moving=h.speed>.7,stride=h.walk/(h.speed>4.4?3.5:1.9)
     const gait=h.speed>4.4?'run':'sneak',legs=[gait,stride*figure.clips[gait].duration,true]
-    const alert=foes.some(e=>distance(e,h)<11)
+    const alert=h.chain>0||foes.some(e=>distance(e,h)<11)
     let base,upper,key,fade=.09
     if(h.salute!==undefined) {base=['salute',t,true];key='salute';fade=.35}
     else if(act?.name==='blast') {
@@ -38,15 +41,22 @@ export function makeHero(scene) {
     else if(h.charge) {base=moving?legs:['charge',h.charge,true];upper=moving?['charge',h.charge,true]:null;key='charge'+moving;fade=.14}
     else if(moving) {base=legs;key=gait;fade=.12}
     else {base=[alert?'guard':'idle',t,true];key=base[0];fade=.18}
-    figure.play(dt,base,upper,key,fade)
+    figure.play(dt,base,upper,key,fade,stance)
     figure.sway(dt,t,h.act||moving?.55:.22)
     // A charge draws Veer up onto his toes and full power makes him hum.
-    lift+=((h.charge>=.95?.06:0)-lift)*Math.min(1,dt*8)
-    figure.model.position.y=lift+(h.charge>=.95?Math.sin(t*46)*.008:0)
+    lift+=((h.charge>=CHARGE_TIME?.06:0)-lift)*Math.min(1,dt*8)
+    figure.model.position.y=lift+(h.charge>=CHARGE_TIME?Math.sin(t*46)*.008:0)
     figure.live.heat.value=h.blaze>0?.42+.12*Math.sin(t*9):h.regen>0?.35:0
     figure.live.ember.value.setHex(h.blaze>0?0xffa42a:0x5dff6a)
     figure.live.flash.value=h.inv>.9&&act?.name==='hurt'&&act.t<.1?1:h.inv>0&&!act&&Math.sin(t*38)>.55?.05:0
     root.updateMatrixWorld(true)
+    // Kick up dust from the trailing boot as its toe leaves the path.
+    const step=base===legs&&gait==='run'&&!upper?Math.floor(stride*2+.08):-1
+    if(step>=0&&lastStep>=0&&step!==lastStep&&dt>0) {
+      figure.point(step%2?'footR':'footL',boot)
+      fx.footfall(boot,h.radiant)
+    }
+    lastStep=step
     figure.point('palm',palm);figure.point('bladeA',bladeA);figure.point('bladeB',bladeB)
     const path=act&&paths[act.name]
     trail.update(path,act,HERO[act?.name],h.blaze>0||h.radiant,t)
