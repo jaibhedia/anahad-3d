@@ -1,5 +1,5 @@
 import MOVES from './moves.json' with {type:'json'}
-import {arena,clamp,distance,pathX,realm,rift,sites,treasures} from './journey.js'
+import {arena,clamp,distance,fields,inField,pathX,realm,rift,sites,treasures,trials} from './journey.js'
 
 export {MOVES}
 export const HERO=MOVES.hero
@@ -10,14 +10,14 @@ const COMBO=['slash1','slash2','slash3','slash4']
 const TAU=Math.PI*2
 // How many demons each stretch of trail sends, how many fight at once, and who they are.
 export const encounters=[
-  {count:8,alive:3,tokens:1,must:['caster'],mix:{imp:1}},
-  {count:11,alive:4,tokens:2,must:['brute','caster','caster'],mix:{imp:.72,caster:.16,brute:.12}},
-  {count:14,alive:5,tokens:2,must:['brute','brute','caster','caster'],mix:{imp:.6,caster:.2,brute:.2}},
+  {count:8,approach:[],alive:3,tokens:1,must:['caster'],mix:{imp:1}},
+  {count:11,approach:[[6,17]],alive:4,tokens:2,must:['brute','caster','caster'],mix:{imp:.72,caster:.16,brute:.12}},
+  {count:14,approach:[[9,19],[5,14]],alive:5,tokens:2,must:['brute','brute','caster','caster'],mix:{imp:.6,caster:.2,brute:.2}},
 ]
 // How the three difficulty levels bend the numbers.
 export const levels={
   story:{name:'Story',note:'Gentler demons and more time to dodge',hp:.68,inv:1.7,wait:1.4,tokens:0},
-  hero:{name:'Hero',note:'The way it was meant to be played',hp:1,inv:1.15,wait:1,tokens:0},
+  hero:{name:'Hero',note:'Standard damage and attack speed',hp:1,inv:1.15,wait:1,tokens:0},
   legend:{name:'Legend',note:'Tougher, faster and they attack together',hp:1.35,inv:.9,wait:.7,tokens:1},
 }
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
@@ -36,8 +36,8 @@ const between=(g,a,b)=>a+(b-a)*random(g)
 function rollQueue(g,stage,count) {
   const plan=encounters[stage]
   if(!plan) return []
-  const list=plan.must.slice(0,count)
-  while(list.length<count) {
+  const list=plan.must.slice(0,Math.max(0,count-1))
+  while(list.length<count-1) {
     let r=random(g)
     list.push(Object.entries(plan.mix).find(([,w])=>(r-=w)<=0)?.[0]||'imp')
   }
@@ -47,18 +47,39 @@ function rollQueue(g,stage,count) {
   // Open every stretch with an imp so the first clash is a readable one.
   const imp=list.indexOf('imp')
   if(imp>0) [list[0],list[imp]]=[list[imp],list[0]]
+  // The last gate is a one-on-one duel. Restoring a partial wave keeps it last.
+  if(count) list.push(trials[stage].type)
   return list
 }
 const freshHero=()=>({x:0,z:0,angle:0,hp:5,inv:0,shield:0,regen:0,blaze:0,energy:MAX_ENERGY,cooldowns:[0,0,0],
-  act:null,combo:0,chain:0,radiant:false,buffer:null,charge:0,beam:null,held:0,recover:0,lunge:null,speed:0,walk:0})
+  act:null,combo:0,chain:0,radiant:false,buffer:null,charge:0,chargeBlocked:false,beam:null,held:0,recover:0,lunge:null,speed:0,walk:0})
 const makeBoss=(id,type,x,z,level)=>Object.assign(makeEnemy({nextId:id,level},type,x,z),{state:'roam',turn:1})
 export function newGame(seed=Math.floor(Math.random()*2**31),level='hero') {
   const boss=makeBoss(0,'king',arena.x,arena.z-4,level)
   const g={hero:freshHero(),enemies:[],boss,seed,nextId:2,level,shots:[],orbs:[],drops:[],waves:[],rings:[],meteors:[],
     portal:null,realm:false,combo:0,comboTime:0,stats:{time:0,combo:0,perfect:0,hurt:0,falls:0},queue:[],gap:.5,attackGap:0,engaged:false,
+    practice:null,restoration:0,mastery:[0,0,0],
     stop:0,slow:0,score:0,defeated:0,completed:0,coins:new Set(),battle:false,won:false,lesson:false,time:0,dt:0}
   g.queue=rollQueue(g,0,encounters[0].count)
   return g
+}
+export function practiceGame(stage,level,seed) {
+  if(!Number.isInteger(stage)||!fields[stage]) throw new RangeError('Unknown trial')
+  const g=newGame(seed,level)
+  g.practice=g.completed=stage
+  g.queue=rollQueue(g,stage,encounters[stage]?.count||0)
+  Object.assign(g.hero,fields[stage].entry,{inv:1.7})
+  return g
+}
+// Mastery records unused, practised and mastered. Only a completed cast qualifies.
+export const sadhakLevel=g=>1+g.completed+g.mastery.filter(v=>v===2).length
+export const cooldown=(g,i)=>sites[i].cooldown-(g.mastery[i]===2?4:0)
+export function master(g,i,answerIndex) {
+  if(!trials[i]||i>=g.completed||g.mastery[i]!==1||answerIndex!==trials[i].correct) return false
+  g.mastery[i]=2
+  g.hero.cooldowns[i]=Math.max(0,g.hero.cooldowns[i]-4)
+  g.score+=50
+  return true
 }
 // The circle the current boss fight is held in.
 const ring=g=>g.realm?realm:arena
@@ -77,7 +98,7 @@ function within(g,p,r) {
 
 // ------------------------------------------------------------------ arrivals
 function openGround(g,x,z,obstacles,room) {
-  if(z>3||z<-113||Math.abs(x-pathX(z))>8.5||Math.abs(x)>23) return false
+  if(!inField(g.completed,z)||Math.abs(x-pathX(z))>8.5||Math.abs(x)>23) return false
   if(obstacles.some(o=>distance(o,{x,z})<o.r+room+.35)) return false
   if(sites.some(s=>distance(s,{x,z})<3.6)) return false
   return !g.enemies.some(e=>e.hp>0&&distance(e,{x,z})<e.radius+room+.8)
@@ -91,18 +112,32 @@ function spawn(g,type,obstacles,emit,near) {
     const p=ahead(h,angle,(type==='caster'?between(g,7,10.5):between(g,4.8,9))*(tries>30?.7:1))
     if(g.battle?distance(p,ring(g))>12.5:!openGround(g,p.x,p.z,obstacles,room)) continue
     const e=makeEnemy(g,type,p.x,p.z)
+    if(!g.battle&&g.queue.length===1) {
+      const warden=trials[g.completed]
+      const hp=Math.round(warden.hp*levels[g.level].hp)
+      Object.assign(e,{warden,scale:1.36,hp,max:hp,radius:e.radius*1.22})
+      emit('warden',warden)
+    }
     Object.assign(e,{angle:heading(p,h),slot:between(g,0,TAU),wait:between(g,.1,.9),turn:random(g)<.5?-1:1})
     g.enemies.push(e)
     emit('spawn',e)
     return e
   }
 }
+// Each wave seals a section of the route. A warden only materialises
+// within sight of its own shrine, even if Veer kites a pack to the entrance.
+export function approach(g) {
+  const field=encounters[g.completed]
+  if(!field||!g.queue.length||living(g).length) return false
+  const next=g.queue.length===1?10:field.approach.find(([count])=>g.queue.length<=count)?.[1]
+  return !!next&&distance(g.hero,sites[g.completed])>next
+}
 function direct(g,dt,obstacles,emit) {
   const plan=encounters[g.completed]
   if(!plan||g.battle||!g.queue.length) return
-  const h=g.hero,start=g.completed?sites[g.completed-1]:{x:0,z:0}
+  const h=g.hero,start=fields[g.completed].entry
   if(!g.engaged) {
-    if(distance(h,start)<(g.completed?6:3.4)) return
+    if(distance(h,start)<3.4) return
     g.engaged=true;g.gap=.15
     emit('ambush',g.completed)
   }
@@ -110,14 +145,17 @@ function direct(g,dt,obstacles,emit) {
   const alive=living(g).length
   if(!alive) g.gap=Math.min(g.gap,.7)
   if(g.gap>0||alive>=plan.alive) return
-  const pack=Math.min(plan.alive-alive,g.queue.length,1+Math.floor(random(g)*(alive?2:3)))
+  if(approach(g)) return
+  const threshold=plan.approach.find(([count])=>count<g.queue.length)?.[0]||1
+  if(alive&&(g.queue.length===1||plan.approach.some(([count])=>count===g.queue.length))) return
+  const pack=Math.min(plan.alive-alive,Math.max(1,g.queue.length-threshold),1+Math.floor(random(g)*(alive?2:3)))
   for(let i=0;i<pack;i++) if(spawn(g,g.queue[0],obstacles,emit)) g.queue.shift()
   g.gap=between(g,1.1,3.2)
 }
 
 // ------------------------------------------------------------------ harm
 function knock(e,angle,power) {
-  const k=e.boss?.12:e.type==='brute'?.45:1
+  const k=e.boss?.12:e.warden?.26:e.type==='brute'?.45:1
   e.vx=-Math.sin(angle)*power*4.6*k
   e.vz=-Math.cos(angle)*power*4.6*k
 }
@@ -140,6 +178,15 @@ export function harm(g,e,amount,emit,{angle=0,push=0,heavy=false,source='sword',
     if(e.poise>(e.type==='king'?210:300)&&e.state!=='stun') {
       Object.assign(e,{state:'stun',t:0,stun:2.4,poise:0,mark:null,move:null})
       emit('stagger',e)
+    }
+    return
+  }
+  if(e.warden) {
+    if(!e.phase&&e.hp<=e.max/2) {e.phase=1;emit('fury',e)}
+    // A single light cut cannot cancel a telegraphed strike.
+    if(e.state!=='stun'&&(e.poise>=65||source==='orb'||source==='sword'&&heavy)) {
+      knock(e,angle,push)
+      Object.assign(e,{state:'stun',t:0,stun:.72,poise:0,mark:null,move:null})
     }
     return
   }
@@ -170,7 +217,8 @@ function fell(g,e,angle,push,emit) {
   }
   emit('defeat',e)
   if(!e.boss&&!g.battle&&!remaining(g)&&g.completed<3) {
-    g.slow=.5
+    // A slain warden cannot land a stray hit after the reveal.
+    Object.assign(g,{slow:.55,orbs:[],rings:[],restoration:.001})
     emit('cleared',g.completed)
   }
 }
@@ -208,7 +256,11 @@ function wound(g,from,emit,push=3) {
   g.combo=0;g.stats.hurt++
   g.stop=Math.max(g.stop,.09)
   const a=heading(from,h)
-  if(!h.charge&&h.act?.name!=='slam') {
+  if(h.charge) {
+    Object.assign(h,{charge:0,chargeBlocked:true,buffer:null})
+    emit('interrupted',from)
+  }
+  if(h.act?.name!=='slam') {
     h.act={name:'hurt',t:0,hit:new Set()}
     h.lunge={x:-Math.sin(a)*push*3,z:-Math.cos(a)*push*3,t:0,time:.2}
     h.beam=null;h.combo=0;h.chain=0
@@ -267,6 +319,7 @@ function release(g,input,emit) {
 const canAct=h=>!h.act||h.act.t>=(HERO[h.act.name].chain??HERO[h.act.name].time)
 function control(g,input,dt,emit) {
   const h=g.hero
+  if(!input.charge) h.chargeBlocked=false
   if(input.dash) h.buffer={kind:'dash',t:.2}
   else if(input.tap) h.buffer={kind:'attack',t:.32}
   else if(input.blastTap) h.buffer={kind:'blast',t:.25}
@@ -296,7 +349,7 @@ function control(g,input,dt,emit) {
     return
   }
   if(!canAct(h)) return
-  if(input.charge) {
+  if(input.charge&&!h.chargeBlocked) {
     h.act=null;h.buffer=null
     h.charge=dt
     emit('charging')
@@ -403,7 +456,7 @@ export function usePower(g,i,emit) {
   if(h.cooldowns[i]>0) return emit('message',sites[i].power+' ready in '+Math.ceil(h.cooldowns[i])+'s')
   if(h.act?.name==='slam'||h.act?.name==='cast') return
   Object.assign(h,{charge:0,beam:null,lunge:null})
-  h.cooldowns[i]=sites[i].cooldown
+  h.cooldowns[i]=cooldown(g,i)
   h.inv=Math.max(h.inv,1)
   begin(h,'cast',{power:i})
   emit('invoke',i)
@@ -428,7 +481,9 @@ function unleash(g,i,emit) {
     }
     for(const o of g.orbs) o.life=0
   }
-  emit('power',{i,struck})
+  const first=g.mastery[i]===0
+  if(first) g.mastery[i]=1
+  emit('power',{i,struck,first})
 }
 
 // ------------------------------------------------------------------ demons
@@ -443,6 +498,7 @@ function think(g,e,dt) {
   const plan=g.battle?{tokens:2}:encounters[g.completed]||encounters[2],tokens=plan.tokens+levels[g.level].tokens
   const busy=g.enemies.filter(o=>o!==e&&o.hp>0&&o.state==='attack'&&o.type!=='caster').length
   let goal=h,speed=m.speed,near=0
+  if(e.warden) speed*=e.type==='imp'?(e.phase?1.72:1.38):1.12
   e.slot+=e.turn*dt*(e.type==='caster'?.32:.5)
   if(random(g)<dt*.35) e.turn*=-1
   const circle=r=>({x:h.x+Math.sin(e.slot)*r,z:h.z+Math.cos(e.slot)*r})
@@ -498,7 +554,7 @@ function fight(g,e,dt,emit) {
     // The marker shows exactly what will be hit, so stepping out of it always works.
     if(smash) {
       const reach=clamp(distance(e,h),1.6,e.boss?4.6:2.6),p=ahead(e,e.angle,reach)
-      e.mark={shape:'circle',x:p.x,z:p.z,r:eclipse?4.3:e.boss?3.9:2.5}
+      e.mark={shape:'circle',x:p.x,z:p.z,r:eclipse?4.3:e.boss?3.9:e.warden?3.45:2.5}
     } else if(e.move==='sweep') e.mark={shape:'fan',x:e.x,z:e.z,r:m.reach+.6,angle:e.angle}
     else if(e.move==='ray') e.mark={shape:'lane',x:e.x,z:e.z,length:27,width:2.6,angle:e.angle}
     else if(e.move==='rush') e.mark={shape:'lane',x:e.x,z:e.z,length:m.lunge*(m.end-m.contact)+2.4,width:3.4,angle:e.angle}
@@ -512,14 +568,17 @@ function fight(g,e,dt,emit) {
   }
   if(crossed(m.contact)) {
     if(smash) {
-      emit('smash',{x:e.mark.x,z:e.mark.z,r:e.mark.r,boss:e.boss})
+      const ripple=eclipse||!!(e.warden&&e.phase)
+      emit('smash',{x:e.mark.x,z:e.mark.z,r:e.mark.r,boss:e.boss,ripple})
       if(distance(h,e.mark)<e.mark.r+.1) wound(g,e,emit,4)
       // The Eclipse sends a ripple through the island. Dash through it.
-      if(eclipse) for(let i=0;i<(fury?2:1);i++) g.rings.push({x:e.mark.x,z:e.mark.z,r:1.5-i*4.4,t:0,done:false})
+      if(ripple) for(let i=0;i<(fury?2:1);i++) g.rings.push({x:e.mark.x,z:e.mark.z,r:1.5-i*4.4,t:0,done:false})
       e.mark=null
     } else if(e.type==='caster') {
       const p=ahead(e,e.angle,1.1)
-      g.orbs.push({...p,angle:heading(p,h),speed:7.4,turn:1.5,life:4.2,from:e.id,t:0})
+      for(const offset of e.warden?(e.phase?[-.64,-.32,0,.32,.64]:[-.37,0,.37]):[0]) {
+        g.orbs.push({...p,angle:heading(p,h)+offset,speed:7.4,turn:offset?.35:1.5,life:4.2,from:e.id,t:0})
+      }
       emit('orb',p)
     } else if(e.move==='ray') emit('ray',e)
     else if(e.move==='volley') emit('volley',e)
@@ -569,7 +628,7 @@ function fight(g,e,dt,emit) {
   if(e.t>=m.contact&&!live) e.mark=null
   if(e.t>=m.time) {
     e.state='roam';e.mark=null;e.move=null
-    const angry=(e.boss?1-.5*(1-e.hp/e.max):1)*levels[g.level].wait
+    const angry=(e.warden?(e.phase?.43:.76):e.boss?1-.5*(1-e.hp/e.max):1)*levels[g.level].wait
     e.wait=(e.boss?between(g,.45,1.15):e.type==='caster'?between(g,1.6,3):between(g,.9,2.2))*angry
     g.attackGap=Math.max(g.attackGap,between(g,.15,.55))
   }
@@ -610,9 +669,9 @@ function updateEnemy(g,e,dt,obstacles,emit) {
   if(g.battle) inside(e,ring(g),13.2)
   else {
     blocked(e,obstacles,e.radius*.8)
-    e.x=clamp(e.x,-24,24);e.z=clamp(e.z,-113.5,4)
+    e.x=clamp(e.x,-24,24);e.z=clamp(e.z,fields[g.completed].north,fields[g.completed].south)
     // Demons left far behind slip through the shadows and catch up.
-    if(distance(e,h)>25&&e.state==='roam') {
+    if(!e.warden&&distance(e,h)>25&&e.state==='roam') {
       g.queue.unshift(e.type);g.gap=Math.min(g.gap,.8)
       Object.assign(e,{hp:0,gone:true})
     }
@@ -735,15 +794,16 @@ function travel(g,input,dt,obstacles,emit) {
     if(d>0&&d<gap&&(e.boss||e.type==='brute')) {h.x+=(h.x-e.x)/d*(gap-d);h.z+=(h.z-e.z)/d*(gap-d)}
   }
   if(g.realm) {inside(h,realm,13.9);return}
-  h.x=clamp(h.x,-24,24);h.z=clamp(h.z,-140,5)
-  if(g.completed<3&&h.z<-114) {h.z=-114;emit('locked')}
+  const field=fields[g.completed]
+  if(h.z<field.north&&g.completed<3) emit('locked')
+  h.x=clamp(h.x,-24,24);h.z=clamp(h.z,field.north,field.south)
   if(g.battle) inside(h,arena,13.6)
   if(g.completed===3&&!g.battle&&g.portal&&h.z<-119) inside(h,arena,13.6)
 }
 function collect(g,dt,emit) {
   const h=g.hero
   treasures.forEach((t,i)=>{
-    if(g.coins.has(i)||distance(h,t)>=1.5) return
+    if(!inField(g.completed,t.z)||g.coins.has(i)||distance(h,t)>=1.5) return
     g.coins.add(i);g.score+=10;h.hp=Math.min(h.hp+1,5)
     emit('treasure',i)
   })
@@ -764,6 +824,7 @@ export function update(g,real,input,obstacles,emit) {
   g.dt=0
   if(g.lesson) return
   g.time+=real
+  if(g.restoration>0) g.restoration=Math.min(1,g.restoration+real/2.45)
   if(g.hero.hp>0&&!g.won) g.stats.time+=real
   let dt=real
   if(g.stop>0) {g.stop=Math.max(0,g.stop-real);dt*=.05}
@@ -821,7 +882,7 @@ export function update(g,real,input,obstacles,emit) {
     return
   }
   const site=sites[g.completed]
-  if(site&&!remaining(g)&&!g.slow&&distance(h,site)<3.25) {
+  if(site&&!remaining(g)&&(!g.restoration||g.restoration===1)&&!g.slow&&distance(h,site)<3.25) {
     g.lesson=true
     Object.assign(h,{act:null,charge:0,beam:null,lunge:null})
     emit('lesson')
@@ -841,18 +902,24 @@ export function answer(g,index) {
     return true
   }
   g.completed++
-  Object.assign(g,{enemies:[],shots:[],orbs:[],drops:[],waves:[],engaged:false,gap:.5,queue:rollQueue(g,g.completed,encounters[g.completed]?.count||0)})
-  Object.assign(g.hero,freshHero(),{x:site.x,z:site.z-3.3,inv:1.7})
+  startField(g,encounters[g.completed]?.count||0)
   return true
+}
+function startField(g,left) {
+  Object.assign(g.hero,freshHero(),fields[g.completed].entry,{inv:1.7})
+  Object.assign(g,{battle:false,lesson:false,restoration:left||g.completed===3?0:1,
+    enemies:[],shots:[],orbs:[],drops:[],waves:[],rings:[],meteors:[],combo:0,comboTime:0,
+    engaged:false,gap:.5,attackGap:0,stop:0,slow:0,queue:rollQueue(g,g.completed,left)})
 }
 // Progress worth keeping between visits. Fights always restart from their checkpoint.
 export function snapshot(g) {
-  return {v:1,level:g.level,completed:g.completed,score:g.score,coins:[...g.coins],defeated:g.defeated,stats:{...g.stats},radiant:g.hero.radiant,portal:!!g.portal,realm:g.realm,left:g.battle?0:remaining(g)}
+  return {v:1,level:g.level,mastery:[...g.mastery],completed:g.completed,score:g.score,coins:[...g.coins],defeated:g.defeated,stats:{...g.stats},radiant:g.hero.radiant,portal:!!g.portal,realm:g.realm,left:g.battle?0:remaining(g)}
 }
 export function restore(g,s) {
   if(s?.v!==1||!levels[s.level]) return false
   Object.assign(g,newGame(undefined,s.level),{completed:s.completed,score:s.score,coins:new Set(s.coins),defeated:s.defeated,stats:{...g.stats,...s.stats}})
   g.queue=rollQueue(g,g.completed,Math.min(s.left??99,encounters[g.completed]?.count||0))
+  g.mastery=sites.map((_,i)=>i<s.completed&&[1,2].includes(s.mastery?.[i])?s.mastery[i]:0)
   g.hero.radiant=s.radiant
   if(s.portal) {g.portal={open:true,t:9};g.boss.hp=0}
   g.realm=s.realm
@@ -879,9 +946,7 @@ export function restartAtCheckpoint(g) {
     Object.assign(g,{enemies:[],shots:[],orbs:[],drops:[],waves:[],rings:[],meteors:[],stop:0,slow:0})
     return
   }
-  const p=sites[g.completed-1]
-  const left=g.battle?0:remaining(g)
-  Object.assign(g.hero,freshHero(),{x:p?.x||0,z:p?p.z-3.3:0,inv:2.5})
-  Object.assign(g,{battle:false,enemies:[],shots:[],orbs:[],drops:[],waves:[],engaged:false,gap:.5,attackGap:0,stop:0,slow:0,queue:rollQueue(g,g.completed,left)})
+  startField(g,g.battle?0:remaining(g))
+  g.hero.inv=2.5
   Object.assign(g.boss,{x:arena.x,z:arena.z-4,hp:g.boss.max,state:'roam',t:0,phase:0,poise:0,mark:null,move:null,wait:1,vx:0,vz:0})
 }

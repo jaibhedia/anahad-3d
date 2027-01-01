@@ -4,3 +4,7 @@ graphify-out/
 .DS_Store
 playwright-report/
 __pycache__/
+.env.local
+.elevenlabs-cache/
+
+releases/

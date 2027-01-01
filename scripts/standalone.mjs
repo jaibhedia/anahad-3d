@@ -1,19 +1,31 @@
-// Produce a copy that opens via file://, including all fonts and art.
-import { readFileSync, writeFileSync } from 'node:fs'
-const read=path=>readFileSync(path,'utf8')
-const data=(path,type)=>'data:'+type+';base64,'+readFileSync(path).toString('base64')
-const portrait=data('dist/veer.png','image/png')
-const licenses=['three','@fontsource/cinzel','@fontsource/nunito'].map(name=>read('node_modules/'+name+'/LICENSE')).join('\n')
-const source=read('dist/index.html')
-const html=source.replace(/<link rel="icon" href="[^"]+">/,()=>'<link rel="icon" href="'+portrait+'">')
-  .replace(/<link rel="stylesheet" crossorigin href="([^"]+)">/,(_,css)=>{
-    const styles=read('dist'+css).replace(/url\(([^)]+)\.(woff2?)\)/g,(_,url,ext)=>
-      'url('+data('dist'+url+'.'+ext,'font/'+ext)+')')
-    return '<style>'+styles+'</style>'
-  })
-  .replace(/<script type="module" crossorigin src="([^"]+)"><\/script>/,(_,js)=>{
-    const code=read('dist'+js).replaceAll('</script','<\\/script')
-    return '<script type="module">'+code+'</script>'
-  })
-if(html.includes('crossorigin src=')||html.includes('crossorigin href=')) throw new Error('Unexpected bundle structure')
+// Build a compact, cacheable site and a second fully inlined file for offline play.
+import {build} from 'vite'
+import {copyFileSync,readFileSync,writeFileSync} from 'node:fs'
+import {execFileSync} from 'node:child_process'
+
+const config={base:'./',logLevel:'warn'}
+await build({...config,build:{assetsInlineLimit:0,copyPublicDir:false}})
+for(const file of ['manifest.webmanifest','veer-180.png','veer-192.png','veer-512.png']){
+  copyFileSync('public/'+file,'dist/'+file)
+}
+// The WebView has local assets. Leave the service worker and standalone copy out of its bundle.
+if(process.argv.includes('--mobile'))execFileSync('cap',['sync'],{stdio:'inherit'})
+await import('./pwa.mjs')
+const {output}=await build({...config,logLevel:'error',build:{
+  write:false,assetsInlineLimit:Infinity,rollupOptions:{output:{inlineDynamicImports:true}}
+}})
+const read=name=>{
+  const file=output.find(f=>f.fileName===name.replace(/^\.\//,''))
+  if(!file)throw Error('Missing bundled file '+name)
+  return file.code??file.source
+}
+const portrait='data:image/png;base64,'+readFileSync('dist/veer-192.png').toString('base64')
+const licenses=['three','@fontsource/cinzel','@fontsource/nunito'].map(name=>readFileSync('node_modules/'+name+'/LICENSE','utf8')).join('\n')
+const html=read('index.html').replace(/<link rel="(?:manifest|apple-touch-icon)"[^>]+>/g,'')
+  .replace(/<link rel="icon" href="[^"]+">/,()=>'<link rel="icon" href="'+portrait+'">')
+  .replace(/<link rel="stylesheet" crossorigin href="([^"]+)">/,(_,css)=>'<style>'+read(css)+'</style>')
+  .replace(/<script type="module" crossorigin src="([^"]+)"><\/script>/,(_,js)=>
+    '<script type="module">'+read(js).replaceAll('</script','<\\/script')+'</script>')
+if(html.includes('crossorigin src=')||html.includes('crossorigin href='))throw Error('Unexpected bundle structure')
 writeFileSync('dist/Veer.html',html+'\n<!--\n'+licenses.replaceAll('--','- -')+'\n-->\n')
+console.log('Built site and standalone game in dist/')

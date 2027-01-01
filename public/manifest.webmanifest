@@ -1,0 +1,15 @@
+{
+  "name": "Veer and the Sun Temple",
+  "short_name": "Veer",
+  "description": "Learn the three powers of the valley and face the Eclipse.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#051b24",
+  "theme_color": "#051b24",
+  "icons": [
+    {"src":"veer-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"veer-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}

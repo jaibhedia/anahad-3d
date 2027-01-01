@@ -1,15 +1,15 @@
+import {lead} from './dialogue.js'
 import {settings,watch} from './settings.js'
-// Vite embeds every recording, so the same mix works in the standalone game.
+// Vite supplies local URLs on mobile and embeds the same recordings in the standalone game.
 const url=files=>Object.fromEntries(Object.entries(files).map(([path,u])=>[path.split('/').pop().replace(/\.\w+$/,''),u]))
-const effects=url(import.meta.glob('./sounds/*.wav',{eager:true,query:'?inline',import:'default'}))
-const tracks=url(import.meta.glob('./music/*.mp3',{eager:true,query:'?inline',import:'default'}))
+const effects=url(import.meta.glob('./sounds/*.wav',{eager:true,query:'?url',import:'default'}))
+const tracks=url(import.meta.glob('./music/*.mp3',{eager:true,query:'?url',import:'default'}))
+const dialogueFiles=url(import.meta.glob('./dialogue/*.mp3',{eager:true,query:'?url',import:'default'}))
 export const soundNames=Object.keys(effects)
-const samples=new Map(),music=new Map(),latest=new Map(),loops=new Map(),playing=new Map()
-const PAD=.25
-// Bars in each loop at its tempo. The files carry a quarter second of themselves on both ends.
-const length={menu:64*60/76,valley:64*60/118,battle:64*60/118,king:64*60/146,eclipse:128*60/158}
-const level={menu:.66,valley:.8,battle:.56,king:.6,eclipse:.62}
-let ctx,master,sfx,score,duck,echo,muted=false,scene='',tension=0,ear=0
+const samples=new Map(),music=new Map(),latest=new Map(),loops=new Map()
+let ctx,master,bed,voiceBus,sfx,score,duck,scoreBed,presence,echo,muted=false,scene='',ear=0
+let current,transition=0,chargeVoice,chargeId=0
+const load=u=>fetch(u).then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).catch(()=>null)
 export const stats={played:new Map()}
 
 function unlock() {
@@ -21,20 +21,27 @@ function unlock() {
     const limit=ctx.createDynamicsCompressor()
     Object.assign(limit.threshold,{value:-9});limit.knee.value=8;limit.ratio.value=9;limit.attack.value=.003;limit.release.value=.16
     master.connect(limit).connect(ctx.destination)
-    sfx=ctx.createGain();sfx.gain.value=settings.effects;sfx.connect(master)
-    duck=ctx.createGain();score=ctx.createGain();score.gain.value=settings.music;score.connect(duck).connect(master)
-    // A short synthetic hall ties the dry recordings together.
-    const hall=ctx.createConvolver(),n=ctx.sampleRate*1.3|0,buf=ctx.createBuffer(2,n,ctx.sampleRate)
-    for(let c=0;c<2;c++) {const d=buf.getChannelData(c);let y=0;for(let i=0;i<n;i++) {y+=.35*((Math.random()*2-1)-y);d[i]=y*Math.exp(-i/n*6)*Math.min(1,i/300)}}
-    hall.buffer=buf;echo=ctx.createGain();echo.gain.value=.22;echo.connect(hall).connect(sfx)
-    const load=(map,files)=>{for(const [name,u] of Object.entries(files)) map.set(name,fetch(u).then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).catch(()=>null))}
-    load(samples,effects);load(music,tracks)
+    bed=ctx.createGain();bed.connect(master)
+    voiceBus=ctx.createGain();voiceBus.gain.value=settings.voice;voiceBus.connect(master)
+    sfx=ctx.createGain();sfx.gain.value=settings.effects;sfx.connect(bed)
+    duck=ctx.createGain();score=ctx.createGain();score.gain.value=settings.music
+    scoreBed=ctx.createGain()
+    presence=ctx.createBiquadFilter();presence.type='peaking'
+    presence.frequency.value=1800;presence.Q.value=.74;presence.gain.value=0
+    score.connect(duck).connect(presence).connect(scoreBed).connect(master)
+    // A quiet early reflection of the recorded effect on the courtyard walls.
+    const wall=ctx.createDelay(.1)
+    wall.delayTime.value=.076
+    echo=ctx.createGain();echo.gain.value=.22;echo.connect(wall).connect(sfx)
+    if(settings.voice) recording('theft')
+    for(const [name,u] of Object.entries(effects)) samples.set(name,load(u))
     if(scene) {const want=scene;scene='';playMusic(want)}
   }
   if(ctx.state==='suspended'||ctx.state==='interrupted') ctx.resume().catch(()=>{})
 }
 watch((key,value)=>{
   if(!ctx) return
+  if(key==='voice') voiceBus.gain.setTargetAtTime(value,ctx.currentTime,.025)
   if(key==='music') score.gain.setTargetAtTime(value,ctx.currentTime,.04)
   if(key==='effects') {sfx.gain.setTargetAtTime(value,ctx.currentTime,.04);play('uiok',.5)}
 })
@@ -58,48 +65,92 @@ export function bindSound(button) {
   }
 }
 
+// One speaker at a time. A skip or a new scene also invalidates unfinished decodes.
+const speech=new Map()
+let lineToken=0,speaking
+function recording(id) {
+  if(!speech.has(id)) {
+    if(speech.size>=5) speech.delete(speech.keys().next().value)
+    speech.set(id,load(dialogueFiles[id]))
+  }
+  return speech.get(id)
+}
+// Give speech space in the middle of the orchestra while preserving its bass,
+// and pull back the sharper attacks and enemy cries more strongly.
+function mixDialogue(active) {
+  const now=ctx.currentTime,fade=active?.045:.23
+  bed.gain.setTargetAtTime(active?.32:1,now,fade)
+  scoreBed.gain.setTargetAtTime(active?.62:1,now,fade)
+  presence.gain.setTargetAtTime(active?-3.8:0,now,fade)
+}
+export function stopDialogue() {
+  lineToken++
+  if(!speaking) return
+  const now=ctx.currentTime
+  speaking.gain.gain.setTargetAtTime(0,now,.009)
+  speaking.source.stop(now+.045)
+  speaking=null
+  mixDialogue(false)
+}
+export async function speak(id,delay=lead) {
+  stopDialogue()
+  if(!ctx||!settings.voice||document.hidden||!dialogueFiles[id]) return
+  const token=lineToken,start=ctx.currentTime+delay
+  const buffer=await recording(id)
+  if(token!==lineToken||!buffer) return
+  const now=ctx.currentTime,offset=Math.max(0,now-start)
+  if(offset>=buffer.duration) return
+  const source=ctx.createBufferSource(),gain=ctx.createGain()
+  source.buffer=buffer
+  source.connect(gain).connect(voiceBus)
+  speaking={source,gain}
+  mixDialogue(true)
+  source.onended=()=>{
+    gain.disconnect()
+    if(speaking?.source===source) {
+      speaking=null
+      mixDialogue(false)
+    }
+  }
+  source.start(Math.max(now,start),offset)
+  stats.played.set('voice:'+id,(stats.played.get('voice:'+id)||0)+1)
+}
+
 // ------------------------------------------------------------------ the score
-// The valley and battle tracks share every bar. They start together and only their levels move.
-async function begin(name,gain,at) {
-  const buffer=await music.get(name)
-  if(!buffer) return null
-  const source=ctx.createBufferSource(),g=ctx.createGain()
-  source.buffer=buffer;source.loop=true;source.loopStart=PAD/2;source.loopEnd=PAD/2+length[name]
-  g.gain.value=gain;source.connect(g).connect(score);source.start(at??ctx.currentTime+.05,PAD/2)
-  return {source,g}
+// Decode only two recent pieces. A pending decode must never override a
+// later transition (for example, skipping both intro shots on a phone).
+function track(name) {
+  if(!music.has(name)) {
+    if(music.size>=2) music.delete(music.keys().next().value)
+    music.set(name,load(tracks[name]))
+  }
+  return music.get(name)
 }
 export async function playMusic(name) {
+  if(name&&!tracks[name]) throw new Error('Missing score cue '+name)
   if(name===scene) return
   scene=name
+  const id=++transition
   if(!ctx) return
-  const now=ctx.currentTime,old=[...playing.values()].flat()
-  playing.clear()
-  for(const {source,g} of old) {g.gain.cancelScheduledValues(now);g.gain.setTargetAtTime(0,now,.35);source.stop(now+2)}
-  if(!name) return
-  const names=name==='valley'?['valley','battle']:[name]
-  await Promise.all(names.map(n=>music.get(n)))
-  if(scene!==name) return
-  const at=ctx.currentTime+.08,parts=(await Promise.all(names.map(n=>begin(n,0,at)))).filter(Boolean)
-  if(scene!==name) {for(const p of parts) p.source.stop();return}
-  playing.set(name,parts)
-  if(parts[0]) parts[0].g.gain.setTargetAtTime(level[name],at,old.length?.45:.15)
-  tension=-1
-}
-// 0 is a quiet walk and 1 is a full fight.
-export function setTension(value) {
-  if(!ctx||scene!=='valley'||Math.abs(value-tension)<.05) return
-  const parts=playing.get('valley')
-  if(!parts?.[1]) return
-  tension=value
-  parts[1].g.gain.setTargetAtTime(level.battle*value,ctx.currentTime,value?.35:1.1)
-  parts[0].g.gain.setTargetAtTime(level.valley*(1-.45*value),ctx.currentTime,.6)
-}
-export async function sting(name) {
-  playMusic('')
-  const buffer=ctx&&await music.get(name)
+  const buffer=name&&await track(name)
+  if(id!==transition) return
+  const now=ctx.currentTime,sting=name==='victory'||name==='defeat',impact=sting||name==='totality'||name==='prologue'
+  if(current) {
+    current.gain.gain.setTargetAtTime(0,now,impact?.065:.23)
+    current.source.stop(now+(impact?.42:1.35))
+    current=null
+  }
   if(!buffer) return
-  const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=buffer;g.gain.value=.85;s.connect(g).connect(score);s.start(ctx.currentTime+.05)
-  stats.played.set('music:'+name,1)
+  const source=ctx.createBufferSource(),gain=ctx.createGain()
+  source.buffer=buffer;source.loop=!sting&&name!=='prologue'
+  gain.gain.value=0
+  const level={menu:.77,prologue:.74,battle:.58,king:.71,rift:.76,eclipse:.73,totality:.8,victory:.84,defeat:.78}[name]??.66
+  gain.gain.setTargetAtTime(level,now,impact?.028:.23)
+  source.connect(gain).connect(score)
+  current={source,gain}
+  source.onended=()=>{if(current?.source===source) current=null;gain.disconnect()}
+  source.start(now)
+  stats.played.set('music:'+name,(stats.played.get('music:'+name)||0)+1)
 }
 
 // ------------------------------------------------------------------ effects
@@ -124,19 +175,71 @@ function dip(depth=.45,time=.5) {
   const now=ctx.currentTime
   duck.gain.cancelScheduledValues(now);duck.gain.setTargetAtTime(depth,now,.03);duck.gain.setTargetAtTime(1,now+time,.35)
 }
-// Held sounds follow a level that the game sets every frame.
+// The rise is a cancellable one-shot. The hum under it sustains at full
+// charge, then falls away on a hit, release, dodge, cutscene or pause.
+export function chargeSound(amount) {
+  hold('chargehold',amount>0?.10+amount*.22:0,.64+amount*.39)
+  if(amount<=0&&chargeVoice) {
+    ++chargeId
+    const voice=chargeVoice
+    chargeVoice=null
+    if(voice.source) {
+      voice.gain.gain.setTargetAtTime(0,ctx.currentTime,.014)
+      voice.source.stop(ctx.currentTime+.08)
+    }
+  }
+}
+async function rise() {
+  if(!ctx||document.hidden) return
+  chargeSound(0)
+  const id=++chargeId,at=ctx.currentTime
+  chargeVoice={}
+  const buffer=await samples.get('chargeup')
+  const elapsed=ctx.currentTime-at
+  if(!buffer||id!==chargeId||elapsed>=buffer.duration) return
+  const source=ctx.createBufferSource(),gain=ctx.createGain()
+  source.buffer=buffer;gain.gain.value=.56
+  source.connect(gain).connect(sfx)
+  source.start(ctx.currentTime,elapsed)
+  chargeVoice={source,gain}
+  stats.played.set('chargeup',(stats.played.get('chargeup')||0)+1)
+}
 export function hold(name,volume,rate=1) {
   if(!ctx) return
   let l=loops.get(name)
   if(!l) {
     if(volume<=0) return
-    loops.set(name,l={gain:ctx.createGain(),source:null,want:0});l.gain.gain.value=0;l.gain.connect(sfx)
-    samples.get(name)?.then(buffer=>{if(!buffer) return;l.source=ctx.createBufferSource();l.source.buffer=buffer;l.source.loop=true;l.source.connect(l.gain);l.source.start();stats.played.set(name,1)})
+    l={gain:ctx.createGain(),source:null,want:0,rate}
+    loops.set(name,l)
+    l.gain.gain.value=0;l.gain.connect(sfx)
+    const take=samples.get(name)
+    take?.then(buffer=>{
+      if(!buffer||loops.get(name)!==l) return
+      l.source=ctx.createBufferSource()
+      l.source.buffer=buffer;l.source.loop=true
+      l.source.playbackRate.value=l.rate
+      l.source.connect(l.gain);l.source.start()
+      stats.played.set(name,(stats.played.get(name)||0)+1)
+    })
   }
-  if(l.want!==volume) {l.want=volume;l.gain.gain.setTargetAtTime(volume,ctx.currentTime,volume?.05:.09)}
-  if(l.source) l.source.playbackRate.value=rate
+  if(!volume) {
+    loops.delete(name)
+    l.gain.gain.setTargetAtTime(0,ctx.currentTime,.023)
+    if(l.source) {
+      l.source.onended=()=>l.gain.disconnect()
+      l.source.stop(ctx.currentTime+.14)
+    } else l.gain.disconnect()
+    return
+  }
+  if(Math.abs(l.want-volume)>.002) {
+    l.want=volume;l.gain.gain.setTargetAtTime(volume,ctx.currentTime,.05)
+  }
+  if(l.rate!==rate) {
+    l.rate=rate
+    l.source?.playbackRate.setTargetAtTime(rate,ctx.currentTime,.035)
+  }
 }
-export function silence() {for(const name of loops.keys()) hold(name,0)}
+export function silence() {chargeSound(0);for(const name of loops.keys()) hold(name,0)}
 export function listen(x) {ear=x}
 
 const any=(...list)=>list[Math.floor(Math.random()*list.length)],vary=(a=.92,b=1.08)=>a+Math.random()*(b-a)
@@ -166,9 +269,12 @@ export function cue(event,value) {
     case 'beam':play('thunder',.36,1.3);play('shoot',.4,.6);dip(.6,.5);break
     case 'beamend':play('rush',.25,.7);break
     case 'empty':play('wrong',.3,1.3);break
-    case 'charging':play('chargeup',.42);break
+    case 'charging':rise();break
+    case 'interrupted':chargeSound(0);play('chargefail',.63,.87);break
+    case 'warden':play('gong',.44,.83);dip(.67,.44);break
+    case 'fury':say('quake',.42,1.22);break
     case 'charged':play('ready',.5);play('thunder',.2,1.7);break
-    case 'release':play('cutC',.55,.85);play('effortB',.36,vary());break
+    case 'release':chargeSound(0);play('cutC',.55,.85);play('effortB',.36,vary());break
     case 'wave':play('cutB',.24,1.7);play('magic',.10,1.9);break
     case 'crash':say('thunder',.44,1.15);say('explode',.4,1.2);dip(.65,.25);break
     case 'slam':play('thunder',.7,.85);play('quake',.8);play('thud',.5,.7);play('crunch',.5,.7);dip(.3,.8);break
@@ -191,7 +297,7 @@ export function cue(event,value) {
       say(value.type==='brute'?'bruteDie':value.type==='caster'?'casterA':'impDie',value.boss?0:.38,value.type==='caster'?.7:vary());say('gate',.24,1.5);play('coins',.26)
       if(value.boss) {play(value.type==='grahan'?'grahanRoar':'kingRoar',.75,.78);play('quake',.6,.8);dip(.2,1.6)}
       break
-    case 'step':play(any('stepA','stepB'),value?.stone?.2:.15,(value?.stone?1.35:1)*vary(.88,1.12),0,0,value?.stone?.6:.15);break
+    case 'step':play(value.stone?'stepB':'stepA',value.run?.41:.30,vary(.91,1.11),0,value.side*.14,value.stone?.56:.14);break
     case 'treasure':play('coins',.6);play('right',.16,1.5);break
     case 'pickup':play('coins',.3,1.4);play(value.type==='heart'?'heal':'ready',.26,1.4);break
     case 'lesson':play('page',.65);play('gong',.12,2);break
@@ -206,10 +312,11 @@ export function cue(event,value) {
     case 'meteor':say('explode',.5,vary(.8,.95));break
     case 'ray':play('sunburst',.6,.7);play('beam',.5,.5);dip(.55,.6);break
     case 'volley':play('orbfire',.5,.6);play('gate',.4,.8);break
-    case 'enrage':play('grahanRoar',.9,.85);play('quake',.8,.8);dip(.2,1.4);break
-    case 'shatter':play('thunder',.45,.7);play('sunburst',.6,.8);play('quake',.5,.7);play('explode',.65,.6,1.6);dip(.15,2.4);break
+    case 'enrage':play('grahanRoar',.68,1);play('quake',.6,.8);dip(.52,.42);break
+    case 'shatter':play('thunder',.45,.7);play('sunburst',.6,.8);play('quake',.5,.7);play('explode',.65,.6,1.6);dip(.42,.95);break
     case 'gaterise':play('portalopen',.95);play('quake',.5,.7);dip(.4,2);break
-    case 'enter':play('warp',.9);dip(.2,1.6);break
+    case 'traverse':play('traverse',.54,1.1);dip(.64,.45);break
+    case 'enter':play('warp',.65);play('traverse',.68,.9,.43);dip(.25,1.2);break
     case 'heart':play('heart',.5);break
     case 'uimove':play('uimove',.3);break
     case 'uiok':play('uiok',.42);break

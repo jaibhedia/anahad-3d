@@ -1,15 +1,22 @@
 import {inject} from '@vercel/analytics'
-import {bindSound,cue,hold,listen,playMusic,setTension,silence} from './audio.js'
+import {Capacitor} from '@capacitor/core'
+import {App} from '@capacitor/app'
+import {bindSound,cue,hold,listen,playMusic,chargeSound,silence} from './audio.js'
 import './style.css'
 import {loadCast} from './characters.js'
 import {createScene} from './scene.js'
-import {enterRealm,living,newGame,restartAtCheckpoint,restore,snapshot,update,usePower} from './battle.js'
-import {distance,rift,sites,treasures} from './journey.js'
+import {CHARGE_TIME,enterRealm,living,newGame,practiceGame,restartAtCheckpoint,restore,snapshot,update,usePower} from './battle.js'
+import {distance,fields,rift,sites,treasures} from './journey.js'
 import {loadGame,saveGame,settings} from './settings.js'
 import {buildUI} from './interface.js'
 import {buildCinema} from './cinema.js'
 
-if(import.meta.env.PROD && location.protocol!=='file:') inject()
+if(import.meta.env.PROD&&/^https?:$/.test(location.protocol)&&!Capacitor.isNativePlatform()) {
+  if('serviceWorker' in navigator&&isSecureContext) {
+    navigator.serviceWorker.register('./sw.js').catch(error=>console.warn('Offline install failed',error))
+  }
+  if(navigator.onLine&&location.hostname!=='localhost'&&location.hostname!=='127.0.0.1') inject()
+}
 
 const canvas=document.querySelector('#world')
 const loading=document.querySelector('#loading')
@@ -26,13 +33,14 @@ function stop() {
   attackHeld=dashPressed=attackPressed=false
   chargeHeld=chargeTap=blastHeld=blastTap=false
   game.hero.charge=0;game.hero.beam=null
+  silence()
 }
 function power(index) {
   if(!ui.paused && !game.won) usePower(game,index,onEvent)
 }
 const foeHeight={imp:1.9,brute:2.7,caster:2.5,king:3.6,grahan:4.2}
-let started=false,footfall=0,pulse=0
-const keep=()=>{if(started&&!game.won) saveGame(snapshot(game))}
+let started=false,footfall=0,side=1,pulse=0
+const keep=()=>{if(started&&!game.won&&game.practice===null) saveGame(snapshot(game))}
 // Let the last blow and the fall play out before the screen changes.
 let finaleIn=0,downIn=0,riftIn=0
 function onEvent(type,value) {
@@ -42,31 +50,36 @@ function onEvent(type,value) {
     case 'message':ui.notify(value);break
     case 'locked':
       if(elapsed-lastLock>3) {
-        ui.notify('Complete the three shrines to enter the temple.')
+        ui.notify(game.restoration?'Return to the glowing shrine.':'Defeat the warden to free this shrine.')
         lastLock=elapsed
       }
       break
     case 'empty':if(elapsed-lastEmpty>1.4) {ui.notify('Out of prana! Sword hits refill it.',1100);lastEmpty=elapsed} ui.lowPrana();break
     case 'battle':cinema.playFilm('battle');break
-    case 'ambush':ui.notify('Demons! Clear them to open the '+sites[value].name+'.',1900);break
+    case 'ambush':ui.hideCard();break
+    case 'fury':fx.wave(value,value.warden.color,6);fx.burst(value,value.warden.color,32);break
+    case 'interrupted':fx.burst(h,0xf67870,14);ui.notify('Charge broken · Release and try again',1450);break
+    case 'warden':ui.say(value.name.toLowerCase());break
     case 'spawn':fx.gate(value);break
     case 'swing':fx.swing(h,value);break
     case 'hit':
       fx.hit(value)
-      ui.number(scene.project(value.e,foeHeight[value.e.type]),value.damage,value.heavy?'heavy':['beam','wave'].includes(value.source)?'small':'')
+      ui.number(scene.project(value.e,foeHeight[value.e.type]*(value.e.scale||1)),value.damage,value.heavy?'heavy':['beam','wave'].includes(value.source)?'small':'')
       break
     case 'defeat':
       fx.defeat(value)
-      if(game.won) saveGame(null)
+      if(game.won&&game.practice===null) saveGame(null)
       if(game.won) finaleIn=1.7
       else if(value.boss) riftIn=2.2
       break
-    case 'cleared':ui.notify('The path is clear! Walk to the '+sites[value].name+'.',2400);break
+    case 'cleared':
+      fx.restore(sites[value],h,value)
+      ui.announce(true);ui.say(['roots','standing','truth'][value]);keep();break
     case 'hurt':
       fx.hurt(h)
       if(!reduced) ui.hurt()
       break
-    case 'down':downIn=1.5;break
+    case 'down':ui.quiet();downIn=1.5;break
     case 'block':fx.block(value,h);break
     case 'perfect':fx.perfect(value);ui.notify('Perfect dodge!',800);break
     case 'deflect':fx.deflect(value);break
@@ -78,7 +91,7 @@ function onEvent(type,value) {
     case 'launch':fx.launch(value);break
     case 'blast':fx.blast(value);break
     case 'orb':case 'fizzle':case 'pop':fx.pop(value);break
-    case 'smash':fx.smash(value);if(game.realm&&value.boss) {fx.ripple(value);cue('ripple',value)} break
+    case 'smash':fx.smash(value);if(value.ripple) {fx.ripple(value);cue('ripple',value)} break
     case 'lash':fx.lash(value);break
     case 'roar':fx.roar(value);ui.notify(value.type==='grahan'?'Shadows answer his call!':'The King calls for help!',1300);break
     case 'rain':fx.rain(value);break
@@ -91,7 +104,11 @@ function onEvent(type,value) {
       break
     case 'stagger':fx.stagger(value);ui.notify('He is dazed! Strike now!',1500);break
     case 'invoke':fx.invoke(h);break
-    case 'power':fx.power(value.i,h,value.struck);ui.notify(sites[value.i].power+'!',930);break
+    case 'power':
+      fx.power(value.i,h,value.struck)
+      if(value.first) {keep();ui.notify('Mastery question ready in the journal',2600)}
+      else ui.notify(sites[value.i].power+'!',930)
+      break
     case 'pickup':fx.pickup(value,value.type==='heart'?0xff4a5a:0x4fe0ff);break
     case 'lesson':ui.lesson();break
     case 'treasure':
@@ -124,11 +141,27 @@ function bindInput() {
   })
   window.addEventListener('keyup',e=>keys.delete(e.code))
   window.addEventListener('blur',stop)
+  function background() {
+    stop()
+    keep()
+    if(!ui.paused) ui.pause()
+  }
   document.addEventListener('visibilitychange',()=>{
     previous=performance.now()
-    if(document.hidden) keep()
-    if(document.hidden && !ui.paused) ui.pause()
+    if(document.hidden) background()
   })
+  if(Capacitor.isNativePlatform()){
+    App.addListener('appStateChange',({isActive})=>{
+      previous=performance.now()
+      if(!isActive) background()
+    })
+    if(Capacitor.getPlatform()==='android') App.addListener('backButton',()=>{
+      if(ui.modal) return ui.close()
+      if(!cinema.kind) return ui.pause()
+      if(cinema.kind==='menu'||cinema.kind==='splash') return App.minimizeApp()
+      document.querySelector('#back,#skip,#to-menu')?.click()
+    })
+  }
   window.addEventListener('pagehide',keep)
   canvas.addEventListener('pointerdown',e=>{
     if(ui.paused) return
@@ -204,8 +237,15 @@ function step(dt) {
   if(finaleIn>0&&(finaleIn-=dt)<=0) cinema.playFilm('finale')
   if(downIn>0&&(downIn-=dt)<=0) cinema.results(false)
   if(riftIn>0&&(riftIn-=dt)<=0) cinema.playFilm('rift')
-  const h=game.hero,beat=Math.floor(h.walk/(h.speed>4.4?1.75:.95))
-  if(beat!==footfall) {footfall=beat;if(!h.act&&h.speed>1) cue('step',{stone:game.realm||h.z<-117})}
+  const h=game.hero,run=h.speed>4.4
+  if(!h.act&&h.speed>.7) {
+    footfall+=h.speed*game.dt
+    if(footfall>=(run?1.75:.95)) {
+      footfall-=run?1.75:.95
+      cue('step',{stone:game.completed===1||game.completed===3,side,run})
+      side=-side
+    }
+  } else footfall=.55
   if(h.hp===1&&(pulse-=dt)<=0) {pulse=1.05;cue('heart')}
   return game.dt
 }
@@ -231,26 +271,43 @@ function tick(now) {
 function score() {
   const h=game.hero,playing=!cinema.kind
   listen(h.x)
-  if(playing) {
-    playMusic(game.realm?'eclipse':game.battle?'king':h.hp>0&&!riftIn?'valley':'')
-    const near=living(game).filter(e=>distance(e,h)<14).length
-    setTension(near?Math.min(1,.55+near*.15):0)
+  if(playing&&!ui.modal) {
+    const field=fields[game.completed],duel=game.enemies.some(e=>e.warden&&e.hp>0)
+    playMusic(h.hp<=0||game.won?'':game.realm?(game.boss.phase>1?'totality':'eclipse'):game.battle?'king':game.portal?'rift':
+      game.restoration?'restored':duel?field.duel:game.engaged?'battle':field.music)
   }
-  if(ui.paused) {if(playing||ui.modal) silence();if(!playing&&['menu','gallery'].includes(cinema.kind)) hold('portalloop',.10);else hold('portalloop',0);return}
+  if(ui.paused) {
+    hold('portalloop',!ui.modal&&['menu','gallery'].includes(cinema.kind)?.075:0)
+    return
+  }
   const ray=game.enemies.some(e=>e.mark?.firing)
+  chargeSound(Math.min(1,h.charge/CHARGE_TIME))
   hold('beamloop',h.beam?.on?.42:ray?.5:0,h.beam?.on?1:.62)
-  hold('portalloop',game.portal?.open&&!game.realm?Math.max(0,.34*(1-distance(h,rift)/22)):0)
+  hold('portalloop',game.portal?.open&&!game.realm?Math.max(0,.46*(1-distance(h,rift)/24)):0)
 }
 async function start() {
   await loadCast()
   scene=createScene(canvas,game)
+  function resetRun() {
+    footfall=0;scene.reset();lastLock=lastEmpty=-5;finaleIn=downIn=riftIn=0;started=true
+  }
   const actions={
-    stop,power,reduced,screen:()=>cinema?.kind||'',home:()=>{keep();cinema.home(true)},saved:loadGame,
-    resumeSaved(){ restore(game,loadGame());scene.reset();started=true },
+    stop,power,reduced,screen:()=>cinema?.kind||'',home:()=>{keep();cinema.home(game.practice===null)},saved:loadGame,
+    resumeSaved(){ restore(game,loadGame());resetRun() },
+    practice(stage){Object.assign(game,practiceGame(stage,settings.level));resetRun()},
     // What each scene changes in the world, whether it is watched or skipped.
     filmDone(name){ if(name==='rift') {game.portal={open:true,t:0};game.enemies=[];Object.assign(game.hero,{x:0,z:-129,angle:0,act:null,lunge:null})} },
+    crossing(){
+      footfall=0
+      scene.reset()
+      scene.render(game,elapsed,0)
+      ui.display(scene)
+      ui.announce()
+      cue('traverse')
+      if(!reduced) canvas.animate([{opacity:.12},{opacity:1}],{duration:740,easing:'ease-out'})
+    },
     celebrate:()=>{cue('unlock');keep();scene.reset();scene.fx.burst(game.hero,0xffcf19,40)},
-    restart(){ Object.assign(game,newGame(undefined,settings.level));scene.reset();lastLock=lastEmpty=-5;finaleIn=downIn=riftIn=0;started=true;saveGame(null) },
+    restart(){ Object.assign(game,newGame(undefined,settings.level));resetRun();saveGame(null) },
     revive(){ restartAtCheckpoint(game);scene.reset();finaleIn=downIn=riftIn=0;ui.notify('Back on the trail!',1100) }
   }
   ui=buildUI(game,actions)

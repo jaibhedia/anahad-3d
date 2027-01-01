@@ -395,7 +395,7 @@ export function createEffects(scene,reduced) {
       if(radiant) sparks.burst(origin,3,{speed:[.6,1.7],size:[.025,.05],life:[.22,.4],colors:[0xffbd3a,0xffef92],gravity:2})
     },
     hit({e,damage,heavy,angle,source,x,z}) {
-      const tall=e.boss?2.5:e.type==='brute'?1.6:1.15,p=at({x:x+Math.sin(angle)*e.radius*.7,z:z+Math.cos(angle)*e.radius*.7},tall)
+      const tall=(e.boss?2.5:e.type==='brute'?1.6:1.15)*(e.scale||1),p=at({x:x+Math.sin(angle)*e.radius*.7,z:z+Math.cos(angle)*e.radius*.7},tall)
       const color=source==='beam'?0x35d8ff:source==='wheel'?0xffd9a0:source==='power'?0xffc030:heavy?0xffc23a:0x9af0ff
       if(source==='beam') {sparks.burst(p,n(3),{dir:[-Math.sin(angle)*.4,.6,-Math.cos(angle)*.4],spread:.8,speed:[3,8],colors:[color,0xffffff]});return}
       star(p,(heavy?1.75:1.15)*(e.boss?1.4:1),color,heavy?.22:.16)
@@ -451,6 +451,14 @@ export function createEffects(scene,reduced) {
     roar(e) {decal('ring',e,11,.8,0xc060ff);decal('ring',e,7,.6,0xff5a7a,{delay:.12});sparks.burst(at(e,2.5),n(40),{speed:[4,12],colors:[0xb44dff,0xff5a7a],gravity:0,drag:2});flash(e,0xb040ff,70,3);shake(.55)},
     stagger(e) {star(at(e,3),3.4,0xffe060,.35);decal('ring',e,6,.5,0xffe060);shake(.5)},
     hurt(p) {const v=at(p,1.3);star(v,1.4,0xff4a3a,.2);sparks.burst(v,n(18),{speed:[3,9],colors:[0xff5a3a,0xffd08a]});shake(.5)},
+    restore(site,h,i) {
+      const tint=[0xa1fbc7,0xb2eaff,0xffcc73][i]
+      decal('ring',h,12,.74,tint)
+      decal('ring',site,24,1.62,0xffe3a0,{delay:.22,alpha:.75})
+      decal(i===0?'leaf':i===1?'ring':'sun',site,8,2.1,tint,{delay:.32,alpha:.65})
+      sparks.burst(at(site,1.7),n(56),{speed:[2,7],life:[.9,2.25],colors:[tint,0xffce70,0xfff2cf],gravity:1.4,radius:1.8})
+      sparks.burst(at(h,.25),n(52),{dir:[0,1,0],speed:[.9,2.2],life:[1.1,2.2],colors:[tint,0xffe5ad],gravity:-.35,radius:3,size:[.04,.1]})
+    },
     charged(h) {decal('ring',h,3.4,.4,0xffd23a);star(at(h,3),1.7,0xffe88a,.28);flash(h,0xffd23a,45,3)},
     release(h) {dust(h,6)},
     invoke(h) {decal('ring',h,2.6,.35,0xffffff,{alpha:.6});sparks.burst(at(h,.3),n(26),{dir:[0,1.3,0],spread:.5,speed:[2,7],gravity:-3,colors:[0xffe9a0,0xffffff],radius:.7})},
@@ -587,7 +595,7 @@ export function createEffects(scene,reduced) {
         sunSeal.place('seal',h.x,h.z,1.85,1.85,h.angle,0xffa523,.08)
         sunSeal.u.k.value=charge;sunSeal.u.alpha.value=Math.min(.94,charge*4);sunSeal.u.time.value=reduced?0:clock
       }
-      // The Sun Blade catches the light from hilt to tip, even on the title screen.
+      // The Sun Blade catches the light from hilt to tip, even in the character gallery.
       const sweep=reduced||charge?1:Math.min(1,(clock%3.6)/1.5)
       const shine=charge||(reduced?.5:Math.sin(sweep*PI)**2)
       glint.visible=hero.root.visible&&shine>.01&&!!(lit||burning||charge)

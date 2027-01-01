@@ -1,0 +1,184 @@
+{
+  "model": "eleven_v4",
+  "cast": {
+    "Veer": {
+      "name": "Benne - Young Character Voice",
+      "voice_id": "nwXBqbMKJWkQdYCbhxqZ"
+    },
+    "Narrator": {
+      "name": "The Storyteller – Professional Voice",
+      "voice_id": "KpkcVNSAebGT2vy7uBUA"
+    },
+    "The Shadow King": {
+      "name": "Zayn – Dark & Cinematic Villain Voice",
+      "voice_id": "mMdTuD2nnFiCH88UdXSb"
+    },
+    "Grahan": {
+      "name": "Ancient Beast - Monster and Villain",
+      "voice_id": "C6J5avpvCt5D3XfSKeaC"
+    },
+    "Briar": {
+      "name": "VALF - Goblin, Raspy, Fantasy Monster",
+      "voice_id": "zauh4pbY6h1ZRErsRiAJ"
+    },
+    "Rampart": {
+      "name": "Branok - Evil and Villainous",
+      "voice_id": "Vs5CmVCVJwW4odQS2pVf"
+    },
+    "Mirage": {
+      "name": "Juliet – Dark Villain Character",
+      "voice_id": "Zcmn5ok6KSaf2Tikziif"
+    }
+  },
+  "lines": {
+    "theft": {
+      "role": "Narrator",
+      "direction": "low and solemn",
+      "line": "The morning bells rang… but the sun never rose.",
+      "generation_id": "v0Qm1DDkEG8G1hZiarAG"
+    },
+    "promise": {
+      "role": "Narrator",
+      "direction": "grave, building in strength",
+      "line": "The Shadow King stole the light. Three shrines hold the key.",
+      "take": 2,
+      "generation_id": "Xg64ysPfuBZtrOhGwHSd"
+    },
+    "route": {
+      "role": "Veer",
+      "direction": "quiet determination",
+      "line": "Forest. Stone. Sun. I’ll wake them all.",
+      "generation_id": "1gBtosaSU555wLcSMAyW"
+    },
+    "challenge": {
+      "role": "The Shadow King",
+      "direction": "deep voice, cold contempt",
+      "line": "Three shrines alight. And still you stand in my shadow.",
+      "generation_id": "sdadJYcgOGkQmx0raqbY"
+    },
+    "answer": {
+      "role": "Veer",
+      "direction": "fiercely",
+      "line": "Look behind you. The valley’s awake!",
+      "take": 2,
+      "generation_id": "mDrU3dmcYCpEB0ecrdHq"
+    },
+    "armour": {
+      "role": "The Shadow King",
+      "direction": "deep voice, strained",
+      "line": "You broke my armour. Now face the eclipse.",
+      "generation_id": "CVcJkOFMD0BsVdwqfMhA"
+    },
+    "gate": {
+      "role": "Narrator",
+      "direction": "quiet urgency",
+      "line": "Name the cause of the shadow to wake the Sun Blade.",
+      "generation_id": "N5B8OZwRzknSp2upgBQZ"
+    },
+    "found": {
+      "role": "Veer",
+      "direction": "softly, in awe",
+      "line": "There you are.",
+      "generation_id": "A2j7Bb9AMcT0mcRPWS20"
+    },
+    "island": {
+      "role": "Narrator",
+      "direction": "hushed, with wonder",
+      "line": "An island adrift in the dark, under a stolen sun.",
+      "generation_id": "Zu49lakACszPWZk7Ilsk"
+    },
+    "grahan": {
+      "role": "Grahan",
+      "direction": "deep voice, commanding",
+      "line": "I am Grahan. Even the sun bends to me.",
+      "take": 2,
+      "generation_id": "6KIFbCVTQKEIKtDtIFVd"
+    },
+    "defiance": {
+      "role": "Veer",
+      "direction": "defiant, rising to a shout",
+      "line": "You’re only a shadow. And shadows pass!",
+      "take": 2,
+      "generation_id": "pfI0D397T9Tj6ZgtbsFj"
+    },
+    "shatter": {
+      "role": "Grahan",
+      "direction": "deep anguished roar",
+      "line": "No! The light… it burns!",
+      "take": 2,
+      "generation_id": "L1dw9vKcVZtamiUEWmrF"
+    },
+    "dawn": {
+      "role": "Narrator",
+      "direction": "warmly, with wonder",
+      "line": "The Moon’s shadow slides away, and daylight returns.",
+      "generation_id": "5YV0daS1JYo0lALllg0T"
+    },
+    "warmth": {
+      "role": "Veer",
+      "direction": "softly, relieved",
+      "line": "I’d almost forgotten how warm it feels.",
+      "generation_id": "UPLGwSgRwvKICbMCrP7i"
+    },
+    "briar": {
+      "role": "Briar",
+      "direction": "raspy snarl",
+      "line": "Run, little leaf. The forest is mine!",
+      "generation_id": "M3LCzHqLBxFUMbSCfkQc"
+    },
+    "roots": {
+      "role": "Veer",
+      "direction": "breathless, defiant",
+      "line": "The forest is free.",
+      "generation_id": "4JeDt3e368tEQByfuW6F"
+    },
+    "rampart": {
+      "role": "Rampart",
+      "direction": "deep booming voice",
+      "line": "One strike, and the ground will break.",
+      "generation_id": "dY1ZYSlqDe1CzgxSxPxG"
+    },
+    "standing": {
+      "role": "Veer",
+      "direction": "breathless, resolute",
+      "line": "Still standing.",
+      "generation_id": "UhuWpvbH4zehoGtNUX3H"
+    },
+    "mirage": {
+      "role": "Mirage",
+      "direction": "silky, menacing",
+      "line": "Tell me, Veer. Which light is real?",
+      "generation_id": "WHh1bIggMHRffyo6pMXK"
+    },
+    "truth": {
+      "role": "Veer",
+      "direction": "low and certain",
+      "line": "The one you hid.",
+      "generation_id": "rN6LWSjSirZtMjo5HtET"
+    },
+    "leaf": {
+      "role": "Veer",
+      "direction": "awed, breathless",
+      "line": "My wounds… they’re closing!",
+      "generation_id": "gWp1Pw35zJi1pBtcOBGj"
+    },
+    "shield": {
+      "role": "Veer",
+      "direction": "amazed, growing stronger",
+      "line": "The wheels of stone… they’re guarding me!",
+      "generation_id": "nEv9GQnAG4wHlTXDEWGz"
+    },
+    "sun": {
+      "role": "Veer",
+      "direction": "quietly, in wonder",
+      "line": "The sun, right here in my hand.",
+      "generation_id": "BYmKoIQ3dx0AvQISxORU"
+    },
+    "blade": {
+      "role": "Veer",
+      "direction": "solemn vow",
+      "line": "One last step. For the valley.",
+      "generation_id": "U8DlzWJebuet7sMjd58g"
+    }
+  }
+}

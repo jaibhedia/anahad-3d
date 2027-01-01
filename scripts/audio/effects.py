@@ -55,7 +55,8 @@ S['right'] = room(pad(*[late(bell(D5*2**(s/12), 1.0)*.8, .09*i) for i, s in enum
 S['heart'] = pad(tone(.16, 72, 44, 20), late(tone(.2, 62, 40, 20)*.8, .17)); S['gong'] = room(pad(bell(73.4, 4.0), bell(110, 3.4)*.5), 2.0, .6)
 S['hurtA'] = growl(.24, 300, [1.1,1.4,.9], ([700,900,600],[1300,1500,1100],[2700,2900,2600]), .1, .25, 1.6, 11)*e(.24, .01, .12); S['effortA'] = growl(.2, 270, [1,1.3,1], ([650,850,600],[1200,1400,1100],[2700,2900,2600]), .08, .35, 1.4, 12)*e(.2, .02, .12); S['effortB'] = growl(.34, 255, [1,1.5,1.1], ([600,950,700],[1150,1500,1150],[2700,2900,2600]), .08, .3, 1.5, 13)*e(.34, .03, .18)
 if __name__ == '__main__':
-    out = Path('src/sounds'); total = 0
+    # Legacy sound experiments must never overwrite the mastered ElevenLabs bank.
+    out = Path('dist/legacy-sounds'); out.mkdir(parents=True, exist_ok=True); total = 0
     for name, y in S.items():
         assert np.isfinite(y).all(), name
         y = y-np.mean(y); y = y/np.abs(y).max()*.92; k = int(.004*SR)

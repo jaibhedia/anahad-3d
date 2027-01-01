@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Veer</string>
+    <string name="title_activity_main">Veer</string>
+    <string name="package_name">com.anahad.veertemple</string>
+    <string name="custom_url_scheme">com.anahad.veertemple</string>
+</resources>

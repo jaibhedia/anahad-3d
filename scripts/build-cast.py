@@ -8,6 +8,7 @@ With a normal Blender install, skip MCP: blender -b --factory-startup -P scripts
 from pathlib import Path
 import asyncio, os, struct, sys
 os.environ['BLENDER_MCP_DISABLE_TELEMETRY'] = '1'
+import bpy  # Initialize Blender on the main thread before MCP imports its native dependencies.
 from blender_mcp import server
 from blender_mcp.bundled.addon import BlenderMCPServer
 

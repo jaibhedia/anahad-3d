@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {arena,distance,pathX,realm,rift,sites,treasures} from '../src/journey.js'
+import {arena,distance,fields,pathX,realm,rift,sites,treasures} from '../src/journey.js'
 import {CHARGE_TIME,HERO,MOVES,answer,encounters,enterRealm,harm,lessonOf,living,newGame,rank,remaining,restartAtCheckpoint,totalDemons,update,usePower} from '../src/battle.js'
 
 const idle={x:0,z:0}
@@ -18,7 +18,7 @@ const recorder=()=>{const list=[];return [list,(type,value)=>list.push([type,val
 const count=(list,name)=>list.filter(([t])=>t===name).length
 
 test('a determined player can finish the level on any seed',()=>{
-  for(const seed of [1,2,3,4,5,6]) {
+  for(let seed=1;seed<=45;seed++) {
     const g=newGame(seed,['story','hero','legend'][seed%3]);let falls=0,fell=0
     for(let i=0;i<60*900&&!g.won;i++) {
       const h=g.hero
@@ -49,7 +49,7 @@ test('a determined player can finish the level on any seed',()=>{
 test('demons arrive at random places and in random order, on open ground near Veer',()=>{
   const layouts=[1,2,3,4].map(seed=>{
     const g=newGame(seed),seen=[],rocks=[{x:0,z:-9,r:1}]
-    Object.assign(g.hero,{z:-5,inv:999})
+    Object.assign(g.hero,{x:3,z:-15,inv:999})
     for(let i=0;i<60*40;i++) {
       update(g,1/60,idle,rocks,(type,e)=>{
         if(type!=='spawn') return
@@ -156,16 +156,16 @@ test('a brute only hits inside the circle it drew',()=>{
   }
 })
 test('each power changes the fight',()=>{
-  const make=()=>{const g=newGame(1);g.completed=3;return g}
-  let g=make(),e=dummy(g,'brute',-4)
+  const make=()=>{const g=newGame(1);g.completed=3;g.hero.z=-111;return g}
+  let g=make(),e=dummy(g,'brute',-115)
   Object.assign(g.hero,{hp:1,energy:5});usePower(g,0,quiet);run(g,idle,30)
   assert.equal(g.hero.hp,5);assert.equal(g.hero.energy,100);assert.equal(e.state,'stun');assert.ok(e.hp<e.max)
   const [log,emit]=recorder();usePower(g,0,emit)
   assert.equal(log[0][0],'message')
-  g=make();e=dummy(g,'brute',-2);usePower(g,1,quiet);run(g,idle,30)
+  g=make();e=dummy(g,'brute',-113);usePower(g,1,quiet);run(g,idle,30)
   const hp=e.hp;Object.assign(e,{state:'attack',move:'attack',t:0});run(g,idle,90)
   assert.equal(g.hero.hp,5);assert.ok(e.hp<hp)
-  g=make();const all=[-4,-12,-20].map(z=>dummy(g,'brute',z));usePower(g,2,quiet);run(g,idle,40)
+  g=make();const all=[-115,-116,-117].map(z=>dummy(g,'brute',z));usePower(g,2,quiet);run(g,idle,40)
   assert.ok(all.every(e=>e.hp<=0));assert.ok(g.hero.blaze>8)
 })
 test('locked powers, unfinished ambushes and wrong turns hold the line',()=>{
@@ -175,7 +175,7 @@ test('locked powers, unfinished ambushes and wrong turns hold the line',()=>{
   Object.assign(g.hero,{x:3,z:-23,inv:999});run(g)
   assert.equal(g.lesson,false);assert.equal(answer(g,1),false)
   Object.assign(g.hero,{x:0,z:-114});run(g,{x:0,z:-1},90)
-  assert.equal(g.hero.z,-114);assert.equal(g.battle,false)
+  assert.equal(g.hero.z,fields[0].north);assert.equal(g.battle,false)
 })
 test('a checkpoint retry keeps points, coins and demons already beaten',()=>{
   const g=newGame(1)
@@ -258,5 +258,27 @@ test('every Blender clip is as long as the rules expect',()=>{
     const have=clips(type)
     for(const name of ['spawn','hurt','death']) near(have[name],MOVES[type][name],type+' '+name)
     for(const name of ({king:['attack','sweep','rush','volley','summon'],grahan:['attack','sweep','volley','ray','rain','summon']}[type]||['attack'])) near(have[name],MOVES[type][name].time,type+' '+name)
+  }
+})
+
+test('a hit breaks Thunder until the held input is released, but shielded hits do not',()=>{
+  for(const shield of [0,3]) {
+    const g=newGame(45),[log,emit]=recorder()
+    const held={...idle,charge:true}
+    run(g,held,61,emit)
+    g.hero.shield=shield
+    g.orbs.push({x:0,z:-.4,angle:Math.PI,speed:6,turn:0,life:3,t:0,from:42})
+    run(g,held,60,emit)
+    assert.equal(count(log,'interrupted'),shield?0:1)
+    assert.equal(count(log,'charging'),1)
+    assert.equal(g.hero.hp,shield?5:4)
+    assert.equal(g.hero.charge>=CHARGE_TIME,!!shield)
+    run(g,idle,1,emit)
+    assert.equal(count(log,'release'),shield?1:0)
+    if(!shield) {
+      run(g,held,65,emit)
+      run(g,idle,1,emit)
+      assert.equal(g.hero.act.name,'slam')
+    }
   }
 })

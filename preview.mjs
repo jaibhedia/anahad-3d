@@ -69,15 +69,28 @@ await phone.locator('.turn').last().tap()
 await phone.waitForTimeout(1900)
 await phone.screenshot({path:join(out,'phone-gallery.jpg'),quality:90})
 await phone.locator('#back').tap()
+await phone.locator('#settings').tap()
 await phone.locator('#instructions').tap()
 await phone.locator('#panel.help .primary').tap()
+await phone.locator('#panel.options .primary').tap()
 await phone.locator('#play').tap()
 await phone.locator('#skip').tap()
 await phone.locator('#blast').tap()
 await phone.waitForFunction(()=>parseFloat(document.querySelector('.prana i').style.transform.slice(7))<.95)
 await phone.locator('#pause').tap()
 await phone.locator('#home').tap()
+const beforePractice=await phone.evaluate(()=>localStorage.getItem('veer-progress'))
+assert.ok(beforePractice)
+for(let stage=0;stage<4;stage++){
+ await phone.locator('#chapters').tap()
+ await phone.locator('[data-stage="'+stage+'"]').tap()
+ assert.equal(await phone.locator('.power:not(.locked)').count(),stage)
+ await phone.locator('#pause').tap()
+ await phone.locator('#home').tap()
+ assert.equal(await phone.evaluate(()=>localStorage.getItem('veer-progress')),beforePractice)
+}
 await phone.locator('#play').tap()
+assert.equal(await phone.locator('.power:not(.locked)').count(),0)
 await phone.waitForSelector('#hud:not([hidden])')
 await phone.close()
 console.log('Touch menu, skip, pause and resume passed offline.')
@@ -88,7 +101,15 @@ await page.route('**/src/main.js*',async route=>{
   const original=await response.text()
   const body=original.replaceAll('requestAnimationFrame(tick)','void 0')+`
     let clock=0
-    const tick1=dt=>{const moved=step(dt);clock+=dt;if(!ui.paused) scene.render(game,clock,dt,null,moved)}
+    let accumulated=0,pending=0
+    const tick1=(dt,skip=false)=>{
+      accumulated+=step(dt);clock+=dt;pending+=dt
+      if(!ui.paused&&(!skip||pending>=.24)){
+        scene.render(game,clock,pending,null,accumulated)
+        pending=accumulated=0
+      }
+      score()
+    }
     window.inspectGame={cue,game,get ui(){return ui},get scene(){return scene},get cinema(){return cinema},stick,keys,step:tick1,sites,living,draw:(t=.02)=>{if(cinema.kind) cinema.draw(t);else {scene.render(game,clock+=t,t);ui.display(scene)}}}
   `
   await route.fulfill({response,body})
@@ -100,6 +121,11 @@ const shot=async name=>{
  await page.screenshot({path:join(out,name+'.jpg'),quality:89})
 }
 const click=selector=>page.locator(selector).click({timeout:4500})
+const checkMenu=async()=>{
+  await page.locator('#backdrop img').evaluate(img=>img.decode())
+  assert.ok(await page.locator('#backdrop').isVisible())
+  assert.ok(await page.locator('#screen').evaluate(el=>el.scrollHeight<=el.clientHeight && el.scrollWidth<=el.clientWidth),'Menu should fit the viewport')
+}
 const state=()=>page.evaluate(()=>{let {game:g,ui}=inspectGame;return [ui.kind,g.completed,g.score,Math.round(g.hero.x),Math.round(g.hero.z),g.hero.hp,g.battle,g.boss.hp]})
 const ticks=n=>page.evaluate(n=>{for(let i=0;i<n&&!inspectGame.ui.paused;i++)inspectGame.step(1/60)},n)
 // Walk to the nearest demon, or on to the shrine once the ambush is over.
@@ -113,7 +139,7 @@ const path=async index=>page.evaluate(index=>{
    // Slide sideways now and then so that trees and pillars never block the way.
    const side=i%240>200?1:0
    stick.x=(dx+side*dz)/d*.95;stick.y=(dz-side*dx)/d*.95
-   step(1/60)
+   step(1/60,true)
  }
  stick.x=stick.y=0
 },index)
@@ -123,27 +149,34 @@ try {
  await shot('splash')
  await page.keyboard.press('Enter');await advance(2)
  await shot('menu')
+ await checkMenu()
+ await page.keyboard.press('ArrowRight')
+ assert.equal(await page.locator('.level b').textContent(),'Legend')
+ assert.ok(await page.getByRole('button',{name:'Harder'}).isDisabled())
+ await click('.level button[data-step="-1"]')
+ assert.equal(await page.locator('.level b').textContent(),'Hero')
  await click('#gallery');await advance(1.8);await shot('gallery')
  for(let i=0;i<5;i++) await page.keyboard.press('ArrowRight')
  await advance(2);await shot('gallery-boss');await click('#back')
+ await click('#chapters');await shot('trials');await page.keyboard.press('Escape')
  await click('#settings');await shot('settings');await page.keyboard.press('Escape')
- await click('#instructions')
+ await click('#settings');await click('#instructions')
  await shot('help')
  await page.keyboard.press('Escape')
  await click('#sound')
  assert.equal(await page.locator('#sound').getAttribute('aria-label'),'Turn sound on')
  await page.keyboard.press('KeyV')
- await page.setViewportSize({width:375,height:812});await shot('menu-mobile')
- await page.setViewportSize({width:844,height:390});await shot('menu-wide')
+ await page.setViewportSize({width:375,height:812});await shot('menu-mobile');await checkMenu()
+ await page.setViewportSize({width:844,height:390});await shot('menu-wide');await checkMenu()
  await page.setViewportSize({width:1280,height:720})
  await click('#play')
  assert.equal((await state())[0],'intro')
  await advance(2.5);await shot('intro')
  await advance(3.35);await shot('shrine')
- await advance(3.4);await shot('veer')
+ await advance(5.1);await shot('veer')
  await page.setViewportSize({width:375,height:812});await shot('veer-mobile')
  await page.setViewportSize({width:1280,height:720})
- await advance(3)
+ await advance(4.7)
  assert.deepEqual(await state(),['',0,0,0,0,5,false,850])
  await shot('desktop')
  await page.keyboard.down('Space')
@@ -168,10 +201,12 @@ try {
  await page.setViewportSize({width:768,height:1024});await shot('tablet')
  await page.setViewportSize({width:1000,height:705})
  await page.keyboard.down('w');await ticks(55);await page.keyboard.up('w');await shot('combat')
- for(let i=0;i<40&&(await state())[0]!=='dead';i++) await ticks(300)
+ for(let i=0;i<40&&(await state())[0]!=='dead';i++) await page.evaluate(()=>{for(let i=0;i<300&&!inspectGame.ui.paused;i++) inspectGame.step(1/60,true)})
  console.log('death',await state())
  assert.equal((await state())[0],'dead')
  await shot('lost')
+ await checkMenu()
+ assert.equal(await page.locator('.tally b').count(),3)
  await click('#to-menu')
  await click('#play')
  assert.equal((await state())[5],5)
@@ -189,6 +224,8 @@ try {
    if(!i){await shot('quiz');await click('#read');await click('.primary')}
    await page.locator('.choice').nth(answer).click()
    assert.equal((await state())[0],'prize')
+   assert.match(await page.locator('.reward-line').textContent(),[/wounds/,/wheels/,/in my hand/][i])
+   if(!i)await shot('prize')
    await click('.primary')
    if(!i) {
     const saved=await state()
@@ -208,13 +245,24 @@ try {
  const atGate=await state()
  assert.equal(atGate[0],'battle')
  await advance(1.39);await shot('reveal')
- await advance(2.6);await shot('versus')
+ await advance(5.35);await shot('versus')
  assert.deepEqual(await state(),atGate)
  await click('#skip')
  await ticks(150)
  await shot('boss')
  for(const key of '123') {await page.keyboard.press(key);await ticks(24);await shot('power'+key);await ticks(40)}
  console.log('powers',await state())
+ await click('#map');await shot('mastery')
+ for(const [i,k] of [0,2,1].entries()) {
+   await click('[data-quest="'+i+'"]')
+   await page.locator('.choice').nth((k+1)%3).click()
+   assert.equal((await state())[0],'challenge')
+   await page.locator('.choice').nth(k).click()
+   assert.equal((await state())[0],'mastered')
+   await click('.primary')
+   if(i<2)await click('#map')
+ }
+ assert.equal(await page.evaluate(()=>inspectGame.game.mastery.every(v=>v===2)),true)
  await page.keyboard.down('Space');await path(3);await page.keyboard.up('Space')
  // The King falls, the gate rises, and its lesson lights the sword.
  assert.equal((await state())[0],'rift')
@@ -222,7 +270,9 @@ try {
  await ticks(80);await shot('gate')
  await page.keyboard.down('w');await ticks(200);await page.keyboard.up('w')
  assert.equal((await state())[0],'story');await shot('eclipse-lesson')
- await click('.primary');await page.locator('.choice').nth(1).click();await click('.primary')
+ await click('.primary');await page.locator('.choice').nth(1).click()
+ assert.match(await page.locator('.reward-line').textContent(),/For the valley/)
+ await click('.primary')
  await page.keyboard.down('w');await ticks(60);await page.keyboard.up('w')
  await page.waitForFunction(()=>inspectGame.cinema.kind==='eclipse',null,{timeout:5000})
  await advance(2.2);await shot('realm');await advance(4.6);await shot('grahan');await click('#skip')
@@ -236,7 +286,11 @@ try {
  await advance(4.6);await shot('victory')
  await advance(5);await shot('light')
  await advance(3);await advance(1);await shot('end')
+ await checkMenu()
+ assert.equal(await page.locator('.tally b').count(),6)
+ assert.match(await page.locator('.grade b').textContent(),/^[SABC]$/)
  await page.setViewportSize({width:375,height:812});await shot('end-mobile')
+ await checkMenu()
  console.log('finish',await state())
  assert.equal((await state())[0],'win')
  await click('#play')

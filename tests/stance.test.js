@@ -56,3 +56,26 @@ test('Veer keeps both boots planted through a full breath on the trail and in th
     }
   }
 })
+
+test('cinematic performances move the face and keep the blade below the hand and above ground',async()=>{
+  const file=readFileSync(new URL('../src/cast/veer.glb',import.meta.url))
+  const {scene,animations}=await new GLTFLoader().parseAsync(file.buffer,'')
+  const {AnimationMixer}=await import('three')
+  const mixer=new AnimationMixer(scene)
+  const model=scene.getObjectByProperty('isSkinnedMesh',true)
+  assert.deepEqual(model.morphTargetDictionary,{Blink:0,Resolve:1,Speak:2})
+  assert.deepEqual(model.morphTargetInfluences,[0,0,0])
+  for(const p of model.geometry.morphAttributes.position) assert.ok(p.array.some(n=>n!==0))
+  const tip=new Vector3(),hand=new Vector3()
+  for(const name of ['resolve','relief']) {
+    const clip=animations.find(c=>c.name===name),action=mixer.clipAction(clip)
+    action.play()
+    for(let i=0;i<100;i++){
+      mixer.setTime(clip.duration*i/100)
+      scene.getObjectByName('bladeB').getWorldPosition(tip)
+      scene.getObjectByName('handR').getWorldPosition(hand)
+      assert.ok(tip.y>.05&&tip.y<hand.y,name+' at '+i+'% had blade at '+tip.y)
+    }
+    action.stop()
+  }
+})

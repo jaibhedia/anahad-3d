@@ -1,7 +1,7 @@
 // Preferences and progress live in the browser. Private windows simply forget them.
 const read=(key,fallback)=>{try {return JSON.parse(localStorage.getItem(key))??fallback} catch {return fallback}}
 const write=(key,value)=>{try {value===null?localStorage.removeItem(key):localStorage.setItem(key,JSON.stringify(value))} catch {}}
-export const settings={music:.7,effects:.9,shake:1,quality:'high',level:'hero',...read('veer-settings',{})}
+export const settings={music:.7,voice:.95,effects:.9,shake:1,quality:'high',level:'hero',...read('veer-settings',{})}
 const listeners=new Set()
 export function change(key,value) {
   settings[key]=value

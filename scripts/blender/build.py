@@ -19,7 +19,9 @@ def build(names):
             rig.export_props(root/'src/cast/props.glb'); [setattr(o.location, 'y', -9) for o in set(bpy.data.objects)-before]
             continue
         R, F = veer.build() if name == 'veer' else getattr(demons, name)()
-        sculpt.assemble(F, R); getattr(motion, 'hero' if name == 'veer' else name)(R)
+        model = sculpt.assemble(F, R)
+        if name == 'veer': veer.expressions(model, F)
+        getattr(motion, 'hero' if name == 'veer' else name)(R)
         rig.export(R, root/f'src/cast/{name}.glb'); done.append(R)
         print(name, 'clips', *R.clips, 'bytes', (root/f'src/cast/{name}.glb').stat().st_size)
     for i, R in enumerate(done): R.object.location.x = i*3

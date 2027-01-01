@@ -1,0 +1,134 @@
+{
+  "theft": {
+    "role": "Narrator",
+    "line": "The morning bells rang… but the sun never rose.",
+    "seconds": 3.962
+  },
+  "promise": {
+    "role": "Narrator",
+    "line": "The Shadow King stole the light. Three shrines hold the key.",
+    "seconds": 4.84
+  },
+  "route": {
+    "role": "Veer",
+    "line": "Forest. Stone. Sun. I’ll wake them all.",
+    "seconds": 4.59,
+    "mouth": "001343ad95663555151000000000002566268f955300100000000000024567ef940022000000000000009ffff89ff900fffffda621100000000"
+  },
+  "challenge": {
+    "role": "The Shadow King",
+    "line": "Three shrines alight. And still you stand in my shadow.",
+    "seconds": 5.235
+  },
+  "answer": {
+    "role": "Veer",
+    "line": "Look behind you. The valley’s awake!",
+    "seconds": 2.798,
+    "mouth": "037bff3023ff94ffe88458843100000000019d423fadcaaa65fd97dfec800360000000"
+  },
+  "armour": {
+    "role": "The Shadow King",
+    "line": "You broke my armour. Now face the eclipse.",
+    "seconds": 4.367
+  },
+  "gate": {
+    "role": "Narrator",
+    "line": "Name the cause of the shadow to wake the Sun Blade.",
+    "seconds": 3.158
+  },
+  "found": {
+    "role": "Veer",
+    "line": "There you are.",
+    "seconds": 1.486,
+    "mouth": "00145ffffda764e86dc9777522100000000000"
+  },
+  "island": {
+    "role": "Narrator",
+    "line": "An island adrift in the dark, under a stolen sun.",
+    "seconds": 4.426
+  },
+  "grahan": {
+    "role": "Grahan",
+    "line": "I am Grahan. Even the sun bends to me.",
+    "seconds": 4.345
+  },
+  "defiance": {
+    "role": "Veer",
+    "line": "You’re only a shadow. And shadows pass!",
+    "seconds": 3.58,
+    "mouth": "0234dfff710ffdcccd868b543334ffbd6793100000000107a223234fcdcafeb4100003afee9310000000000000"
+  },
+  "shatter": {
+    "role": "Grahan",
+    "line": "No! The light… it burns!",
+    "seconds": 4.119
+  },
+  "dawn": {
+    "role": "Narrator",
+    "line": "The Moon’s shadow slides away, and daylight returns.",
+    "seconds": 4.264
+  },
+  "warmth": {
+    "role": "Veer",
+    "line": "I’d almost forgotten how warm it feels.",
+    "seconds": 3.025,
+    "mouth": "0024ab6445ff52ad7724583026fef53cfff96efe300057bfff54f91445456764013531000000"
+  },
+  "briar": {
+    "role": "Briar",
+    "line": "Run, little leaf. The forest is mine!",
+    "seconds": 3.71
+  },
+  "roots": {
+    "role": "Veer",
+    "line": "The forest is free.",
+    "seconds": 2.098,
+    "mouth": "00001b2111fb9effb56440000003d6341016fffeb620000000000"
+  },
+  "rampart": {
+    "role": "Rampart",
+    "line": "One strike, and the ground will break.",
+    "seconds": 3.403
+  },
+  "standing": {
+    "role": "Veer",
+    "line": "Still standing.",
+    "seconds": 2.461,
+    "mouth": "000000000000000000000011112578607ffffa6843ffb863aa400000000000"
+  },
+  "mirage": {
+    "role": "Mirage",
+    "line": "Tell me, Veer. Which light is real?",
+    "seconds": 3.741
+  },
+  "truth": {
+    "role": "Veer",
+    "line": "The one you hid.",
+    "seconds": 1.603,
+    "mouth": "01dfb79efffbab88722247b942033100000000000"
+  },
+  "leaf": {
+    "role": "Veer",
+    "line": "My wounds… they’re closing!",
+    "seconds": 2.584,
+    "mouth": "00579a734acffdc99555310000000000000028a500846ffffe6ffe75200000000"
+  },
+  "shield": {
+    "role": "Veer",
+    "line": "The wheels of stone… they’re guarding me!",
+    "seconds": 3.211,
+    "mouth": "05532103768cff35cb32333006aadebaa552000000000004affd3446fcbffaffda9ceb84000000000"
+  },
+  "sun": {
+    "role": "Veer",
+    "line": "The sun, right here in my hand.",
+    "seconds": 2.936,
+    "mouth": "035789aa8ffff1100200000000000256ffc4077664fffcfdaaaec53469ebba300010000000"
+  },
+  "blade": {
+    "role": "Veer",
+    "line": "One last step. For the valley.",
+    "seconds": 3.083,
+    "mouth": "0689dfffedcfc9d8875560644530c9720015110000000000000137ff7ff6cfca52311000000000"
+  }
+}

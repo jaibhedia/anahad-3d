@@ -1,37 +1,31 @@
 import './cinema.css'
-import art from './valley.jpg?inline'
-import {cue,playMusic,sting} from './audio.js'
-import {filmPlayer,menuShot,roster} from './films.js'
-import {icon} from './icons.js'
-import {arena,realm,sites,treasures} from './journey.js'
-import {levels,rank,totalDemons} from './battle.js'
-import {change,loadBest,saveBest,settings} from './settings.js'
+import dawn from './paintings/trail.jpg?url'
+import victory from './paintings/sunwheel.jpg?url'
+import twilight from './paintings/respite.jpg?url'
+import eclipse from './paintings/eclipse.jpg?url'
+import {corner,crest,trim,wordmark} from './menuArt.js'
+import {lead} from './dialogue.js'
+import {cue,playMusic,speak} from './audio.js'
+import {filmPlayer,galleryShot,roster} from './films.js'
+import {fields,treasures} from './journey.js'
+import {encounters,levels,rank,sadhakLevel,totalDemons} from './battle.js'
+import {change,saveBest,settings} from './settings.js'
 
 const $=selector=>document.querySelector(selector)
-const sunSeal=`<svg class="sun-seal" aria-hidden="true" viewBox="-146 -30 292 60">
-  <g fill="currentColor">
-    ${[1,-1].map(x=>`<g transform="scale(${x} 1)">
-      <path d="M30 0 37 -2 43 -1 124 0 43 1 37 2Z M41 0 46 -3 51 0 46 3Z M123 0 127 -2 131 0 127 2Z"/>
-      <path d="M30 6 Q55 14 75 4 Q50 11 30 6Z"/>
-    </g>`).join('')}
-    ${Array.from({length:16},(_,i)=>`<path transform="rotate(${22.5*i})" d="M0 ${i%2?-22:-29} -2.45 -15 0 -12.5 2.45 -15Z"/>`).join('')}
-    <circle r="11.6" fill="none" stroke="currentColor" stroke-width="1.3"/>
-    <circle r="8.5"/><path fill="#a84e15" d="M0-6 3.7 0 0 6-3.7 0Z"/>
-  </g>
-</svg>`
-const motes=Array.from({length:30},(_,i)=>`<i style="left:${(i*37)%100}%;bottom:${(i*19)%85}%;animation-delay:-${(i*2.23)%6}s;animation-duration:${5+i%5}s"></i>`).join('')
-const wordmark=`<h1 class="wordmark">${sunSeal}<strong>VEER</strong><span>The Sun Temple</span></h1>`
-const primary=label=>`<button id="play" class="gilt"><span>${label}</span></button>`
-const entry=(id,label,note='')=>`<button class="entry-row" id="${id}"><i></i><span>${label}</span>${note?`<small>${note}</small>`:''}</button>`
+const paintings={splash:dawn,menu:dawn,win:victory,dead:twilight}
+const motes=Array.from({length:48},(_,i)=>`<i style="left:${(i*37)%100}%;top:${(i*19)%100}%;animation-delay:-${(i*2.23)%9}s;animation-duration:${6+i%6}s"></i>`).join('')
+const primary=label=>`<button id="play" class="gilt">${trim}<span>${label}</span></button>`
+const entry=(id,label)=>`<button class="entry-row" id="${id}"><span>${label}</span></button>`
 export const clockText=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
 
-export function buildCinema(game,scene,ui,{stop,restart,revive,resumeSaved,saved,filmDone,reduced}) {
+export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSaved,saved,filmDone,reduced}) {
   const theater=document.createElement('div')
   theater.id='theater'
   theater.innerHTML=`
-    <div id="backdrop">
-      <img src="${art}" alt="" draggable="false">
+    <div id="backdrop" aria-hidden="true">
+      <img alt="" draggable="false">
       <div class="fireflies">${motes}</div>
+      <div class="corners">${corner.repeat(4)}</div>
     </div>
     <div id="screen"></div>
     <div id="tools"></div>
@@ -62,12 +56,17 @@ export function buildCinema(game,scene,ui,{stop,restart,revive,resumeSaved,saved
     tools.append(full)
   }
   let kind='',film=null,clock=0,pick=0,pickAt=0,inProgress=false
-  const mouse=[0,0],aim=[0,0]
-  window.addEventListener('pointermove',e=>{aim[0]=e.clientX/innerWidth*2-1;aim[1]=e.clientY/innerHeight*2-1})
+  let lastPainting
   function show(name,content,playingFilm=false) {
     stop()
+    ui.hideCard()
+    ui.quiet()
     film=null
     const swap=kind!==name
+    const oldTitle=!reduced&&kind==='splash'&&name==='menu'&&screen.querySelector('.wordmark').getBoundingClientRect()
+    const painting=name==='dead'&&game.realm?eclipse:paintings[name]
+    $('#backdrop').hidden=!painting
+    if(painting&&painting!==lastPainting) $('#backdrop img').src=lastPainting=painting
     kind=name
     theater.hidden=!kind
     hud.hidden=!!kind
@@ -79,7 +78,16 @@ export function buildCinema(game,scene,ui,{stop,restart,revive,resumeSaved,saved
     screen.scrollTop=0
     $('#message').classList.remove('show')
     document.activeElement?.blur()
-    if(swap&&kind&&!playingFilm&&!reduced) veil.animate([{opacity:1},{opacity:0}],{duration:520,easing:'ease-out'})
+    if(oldTitle) {
+      // Keep the title in view while it moves up to make space for the options.
+      const title=screen.querySelector('.wordmark')
+      const rect=title.getBoundingClientRect()
+      const dy=oldTitle.top-rect.top,scale=oldTitle.width/rect.width
+      title.animate([{transform:`translateY(${dy}px) scale(${scale})`},{transform:'none'}],
+        {duration:480,easing:'cubic-bezier(.2,.75,.25,1)'})
+    } else if(swap&&kind&&!playingFilm&&!reduced) {
+      veil.animate([{opacity:1},{opacity:0}],{duration:520,easing:'ease-out'})
+    }
     for(const b of screen.querySelectorAll('button')) b.addEventListener('pointerenter',()=>{if(matchMedia('(hover:hover)').matches) cue('uimove')})
   }
   function enterGame() {
@@ -101,37 +109,49 @@ export function buildCinema(game,scene,ui,{stop,restart,revive,resumeSaved,saved
   }
   // The painted cover waits for a first key press, which also lets the browser start sound.
   function splash() {
-    show('splash',`<button id="start" aria-label="Start">${wordmark}<em>Press any key</em></button>`)
+    show('splash',`<main class="menu-pane">${wordmark}
+      <button id="start" aria-label="Start"><span>${matchMedia('(pointer:coarse)').matches?'Tap to begin':'Press any key'}</span></button>
+    </main>`)
     $('#start').onclick=()=>{cue('title');home(false)}
     playMusic('menu')
   }
-  function levelRow() {
+  function levelRow(resumable) {
     const names=Object.keys(levels),l=levels[settings.level]
-    return `<div class="entry-row level" role="group" aria-label="Difficulty"><button data-step="-1" aria-label="Easier" ${settings.level===names[0]?'disabled':''}>‹</button><span>Difficulty: ${l.name}<small>${l.note}</small></span><button data-step="1" aria-label="Harder" ${settings.level===names.at(-1)?'disabled':''}>›</button></div>`
+    return `<div class="level" role="group" aria-label="Difficulty">
+      <button data-step="-1" aria-label="Easier" ${settings.level===names[0]?'disabled':''}></button>
+      <span aria-live="polite">Difficulty <b>${l.name}</b></span>
+      <button data-step="1" aria-label="Harder" ${settings.level===names.at(-1)?'disabled':''}></button>
+      <small>${resumable?'New journeys and practice only':l.note}</small>
+    </div>`
   }
   function home(current=inProgress) {
-    inProgress=current&&!game.won
-    const resumable=inProgress||saved(),best=loadBest()
+    inProgress=current&&!game.won&&game.practice===null
+    const resumable=inProgress||saved()
     show('menu',`
       <main class="menu-pane">
         ${wordmark}
         <div class="menu-buttons">
-          ${primary(resumable?'Continue':'Play')}
-          ${resumable?entry('new-game','New game'):''}
-          ${levelRow()}
-          ${entry('gallery','Heroes and demons')}
-          ${entry('instructions','How to play')}
-          ${entry('settings','Settings')}
+          ${primary(resumable?'Continue':'Begin Journey')}
+          ${resumable?entry('new-game','New Game'):''}
+          ${entry('chapters','Level Select')}
+          ${entry('gallery','Characters')}
+          ${entry('settings','Options')}
         </div>
-        ${best?`<div class="best">Best run <b class="rank-${best.rank}">${best.rank}</b> ${best.score} points in ${clockText(best.time)}</div>`:''}
+        ${levelRow(resumable)}
       </main>`)
     playMusic('menu')
     $('#play').onclick=()=>{cue('uiok');resumable?resume():begin()}
     if(resumable) $('#new-game').onclick=()=>ui.confirmRestart(begin)
     $('#gallery').onclick=()=>{cue('uiok');gallery()}
-    $('#instructions').onclick=()=>{cue('lesson');ui.guide()}
+    $('#chapters').onclick=()=>{cue('uiok');ui.chapters(train)}
     $('#settings').onclick=()=>{cue('uiok');ui.options()}
     bindLevel()
+  }
+  function train(stage) {
+    practice(stage)
+    inProgress=true
+    enterGame()
+    ui.announce()
   }
   function bindLevel() {
     for(const b of screen.querySelectorAll('.level button')) b.onclick=()=>stepLevel(+b.dataset.step)
@@ -140,13 +160,16 @@ export function buildCinema(game,scene,ui,{stop,restart,revive,resumeSaved,saved
     const names=Object.keys(levels),next=names[names.indexOf(settings.level)+by]
     if(!next) return
     change('level',next);cue('uimove')
-    screen.querySelector('.level').outerHTML=levelRow();bindLevel()
-    if(inProgress||saved()) ui.notify('Applies to your next new game.',1600)
+    const level=screen.querySelector('.level'),focused=level.contains(document.activeElement)
+    level.querySelector('b').textContent=levels[next].name
+    if(!inProgress&&!saved()) level.querySelector('small').textContent=levels[next].note
+    for(const b of level.querySelectorAll('button')) b.disabled=!names[names.indexOf(next)+Number(b.dataset.step)]
+    if(focused&&!level.contains(document.activeElement)) level.querySelector('button:enabled').focus()
   }
   // Every character on a turntable, performing their own attacks.
   function gallery() {
     show('gallery',`<main class="gallery"><button class="turn" data-step="-1" aria-label="Previous">‹</button><div class="card"></div><button class="turn" data-step="1" aria-label="Next">›</button>
-      <button class="entry-row" id="back"><i></i><span>Back</span></button></main>`)
+      ${entry('back','Back')}</main>`)
     playMusic('menu')
     for(const b of screen.querySelectorAll('.turn')) b.onclick=()=>choose(+b.dataset.step)
     $('#back').onclick=()=>{cue('uiback');home()}
@@ -160,24 +183,30 @@ export function buildCinema(game,scene,ui,{stop,restart,revive,resumeSaved,saved
   }
   function results(won) {
     const s=game.stats,grade=rank(game)
-    if(won) {saveBest({rank:grade,score:game.score,time:s.time});inProgress=false}
-    const rows=[['Time',clockText(s.time)],['Best combo',s.combo],['Demons',game.defeated+' / '+totalDemons],['Coins',game.coins.size+' / '+treasures.length],['Perfect dodges',s.perfect],['Hits taken',s.hurt]]
+    const falls=s.falls===0?'No falls':s.falls===1?'1 fall':s.falls+' falls'
+    const training=game.practice!==null
+    if(won&&!training) saveBest({rank:grade,score:game.score,time:s.time})
+    if(won) inProgress=false
+    const count=training?encounters.slice(game.practice).reduce((n,e)=>n+e.count,0):totalDemons
+    const rows=[['Time',clockText(s.time)],['Best combo',s.combo],['Demons',game.defeated+' / '+count],['Coins',game.coins.size+' / '+(training?treasures.filter(p=>p.z<=fields[game.practice].south).length:treasures.length)],['Perfect dodges',s.perfect],['Hits taken',s.hurt]]
     show(won?'win':'dead',`
       <main class="menu-pane results">
-        ${sunSeal}
-        <div class="result-kicker">${won?'The sun returns • '+levels[game.level].name:'Take a breath'}</div>
-        <h1>${won?'The valley is free!':'Try again, Veer!'}</h1>
-        <div class="summary">${won?`<div class="grade rank-${grade}" aria-label="Rank ${grade}"><b>${grade}</b><span>Rank</span></div>`:''}
-        <div class="total">${icon('coin')} <strong>${game.score}</strong> points</div></div>
+        ${crest}
+        <h1>${won?'Victory':'Rise Again'}</h1>
+        <div class="subtitle">${training?'Practice':won?'The valley is free':'The light endures'}</div>
+        <div class="summary">
+          ${won?`<div class="grade"><b>${grade}</b><span>Rank</span></div>`:''}
+          <div class="total"><strong>${game.score.toLocaleString('en-IN')}</strong><span>Points</span></div>
+        </div>
         <div class="tally">${(won?rows:rows.slice(1,4)).map(([label,n])=>`<div><b>${n}</b>${label}</div>`).join('')}</div>
-        <p>${won?'You read the shadow on the sun and drove the Eclipse away.':'Your points and powers are safe. Dash out of the red marks before a demon strikes.'}</p>
+        <p>${won?'Sadhak Lv. '+sadhakLevel(game)+' · '+levels[game.level].name+' · '+falls:game.realm?'Dash through the ripples. Strike while Grahan recovers.':'Your powers are safe. Dodge just before a strike to slow time.'}</p>
         <div class="menu-buttons">
-          ${primary(won?'Play again':game.realm?'Face the Eclipse again':game.completed?'Retry checkpoint':'Try again')}
-          ${entry('to-menu','Main menu')}
+          ${primary(won?'Play Again':game.realm?'Retry Eclipse':game.completed?'Retry Checkpoint':'Try Again')}
+          ${entry('to-menu','Main Menu')}
         </div>
       </main>`)
-    sting(won?'victory':'defeat')
-    $('#play').onclick=()=>{cue('uiok');won?begin():resume()}
+    playMusic(won?'victory':'defeat')
+    $('#play').onclick=()=>{cue('uiok');won?(training?train(game.practice):begin()):resume()}
     $('#to-menu').onclick=()=>{cue('uiback');home(!won)}
   }
   function finishFilm() {
@@ -185,6 +214,7 @@ export function buildCinema(game,scene,ui,{stop,restart,revive,resumeSaved,saved
     if(last==='finale') {scene.reset();results(true);return}
     filmDone(last)
     enterGame()
+    if(last==='intro') ui.announce()
     if(last==='battle') ui.notify('Dodge the red marks. Use your three powers!',3600)
     if(last==='rift') ui.notify('Walk to the Eclipse Gate.',3200)
     if(last==='eclipse') ui.notify('Dash through the ripples. Your sword now throws light!',4200)
@@ -197,10 +227,11 @@ export function buildCinema(game,scene,ui,{stop,restart,revive,resumeSaved,saved
       <div id="title-card" aria-hidden="true"></div>
       <div id="caption" role="status"></div>
       <div id="film-track"><i></i></div>`,true)
-    playMusic({intro:'menu',battle:'king',eclipse:'eclipse'}[name]||'')
+    playMusic({intro:'prologue',battle:'king',rift:'rift',eclipse:'eclipse',finale:'restored'}[name]||'')
     $('#skip').onclick=finishFilm
     const caption=$('#caption'),card=$('#title-card')
-    film=filmPlayer(name,scene,reduced,(speaker,line,title)=>{
+    film=filmPlayer(name,scene,reduced,(speaker,line,title,id,local)=>{
+      speak(id,lead-local)
       caption.innerHTML=`<div><b>${speaker}</b><span>${line}</span></div>`
       card.innerHTML=title?`<div><strong>${title[0]}</strong><span>${title[1]}</span></div>`:''
     })
@@ -225,23 +256,8 @@ export function buildCinema(game,scene,ui,{stop,restart,revive,resumeSaved,saved
       scene.render(game,clock,step,state.frame)
       return
     }
-    if(kind==='splash') return
-    for(const i of [0,1]) mouse[i]+=((reduced?0:aim[i])-mouse[i])*Math.min(1,dt*3)
-    let shot
-    if(kind==='gallery') shot=menuShot(clock,{pick:roster[pick].id,pickTime:clock-pickAt,aspect})
-    else if(kind==='warp') {scene.render(game,clock,step,null,0);return}
-    else {
-      shot=menuShot(clock,{mouse,aspect})
-      if(kind==='win') {
-        const tall=aspect<.9
-        Object.assign(shot,{dusk:0,demons:[],gate:null,radiance:1,hero:{...shot.hero,x:tall?0:1.7,z:arena.z+1,salute:1},eye:[-.2+mouse[0]*.3,1.9,arena.z+(tall?10.5:7.4)],look:[-.1,tall?-1.1:2,arena.z],fov:tall?58:47})
-      }
-      if(kind==='dead') {
-        const p=game.realm?{x:realm.x,z:realm.z+2}:{x:1.7,z:arena.z+5.4}
-        Object.assign(shot,{realm:game.realm,gate:null,focus:p,hero:{...shot.hero,x:p.x+(game.realm?1.7:0),z:p.z,act:{name:'death',t:.6,id:'kneel'}},demons:[],eye:[p.x-(game.realm?.4:2.1)+mouse[0]*.3,1.35,p.z+5.4],look:[p.x-(game.realm?.2:1.9),1.25,p.z-3]})
-      }
-    }
-    scene.render(game,clock,step,shot)
+    if(kind==='warp') scene.render(game,clock,step,null,0)
+    if(kind==='gallery') scene.render(game,clock,step,galleryShot(roster[pick].id,clock-pickAt,aspect))
   }
   function keydown(e) {
     const code=e.code
@@ -253,7 +269,11 @@ export function buildCinema(game,scene,ui,{stop,restart,revive,resumeSaved,saved
       return
     }
     if(kind==='warp') return
-    if(kind==='splash') {if(!e.repeat&&!['Tab','ShiftLeft','ShiftRight'].includes(code)) {e.preventDefault();$('#start').click()}return}
+    if(kind==='splash') {
+      if(e.target.closest('#tools')&&['Space','Enter'].includes(code)) return
+      if(!e.repeat&&!['Tab','ShiftLeft','ShiftRight'].includes(code)) {e.preventDefault();$('#start').click()}
+      return
+    }
     if(kind==='gallery') {
       if(['ArrowLeft','KeyA'].includes(code)) choose(-1)
       else if(['ArrowRight','KeyD'].includes(code)) choose(1)

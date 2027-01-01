@@ -40,6 +40,37 @@ def head_clay():
     c.both(lambda s: ball((s*.088,.262,1.935), (.062,.05,.045)), .05, cut=True)
     return c
 
+def expressions(ob, fig):
+    """Project the painted features back onto the head at each new expression."""
+    clay = head_clay()
+    ob.shape_key_add(name='Basis')
+    blink, resolve, speak = (ob.shape_key_add(name=k, from_mix=False) for k in ('Blink', 'Resolve', 'Speak'))
+    for key in (blink, resolve, speak): key.value = 0
+    offset = 0
+    for part in fig.parts:
+        pts = part['V']
+        start, offset = offset, offset + len(pts)
+        feature = part.get('face')
+        if not feature: continue
+        def surface(v):
+            direction = np.zeros_like(v); direction[:,1] = -1
+            origins = v.copy(); origins[:,1] = .6
+            return clay.hit(origins, direction)[:,1]
+        depth = pts[:,1] - surface(pts)
+        def pose(key, z):
+            v = pts.copy(); v[:,2] = z; v[:,1] = surface(v) + depth
+            for i, q in enumerate(v): key.data[start+i].co = q
+        x, _, z = pts.T
+        if feature in ('lash', 'eye'):
+            # Preserve a dark arc of lashes over the closed lids.
+            line = 1.913 + 2.5*(np.abs(x)-.088)**2
+            pose(blink, line + (z-1.926)*(.13 if feature=='lash' else .012))
+        elif feature=='brow':
+            pose(resolve, z + .15*(np.abs(x)-.12))
+        elif feature=='mouth':
+            pose(resolve, 1.804 + (z-1.808)*.38 - 2.8*x*x)
+            pose(speak, z - .012 + (z-1.804)*.48)
+
 def build():
     rig = Rig('Veer', J, extras)
     F = Figure('Veer'); hd = 'head'
@@ -63,6 +94,7 @@ def build():
         F.tube(circle_v((s*.238,.0,1.812), .031, (s*.9,.45,0)), .0075, GOLD, hd, closed=True)
         F.gem((s*.236,.002,1.812), (.026,.026,.012), SUN, hd, facing=(s*.9,.45,0), mat=METAL, n=8)
         # Eyes: lash, white, iris, pupil and two catchlights as crisp stamped shapes.
+        first = len(F.parts)
         e = lambda pts: [(s*x, z) for x, z in pts]
         outer = [(.030,1.915),(.036,1.944),(.062,1.966),(.098,1.968),(.134,1.952),(.152,1.931),(.135,1.905),(.104,1.888),(.068,1.888),(.042,1.898)]
         F.decal(H, e(outer), DARK, hd, .0035)
@@ -72,11 +104,14 @@ def build():
         F.decal(H, e(ring(.083,1.926,.015,.017)), 0x120a10, hd, .0105)
         F.decal(H, [(x+s*0, z) for x, z in ring(s*.083-.011,1.938,.0085,.0095,10)], 0xffffff, hd, .0125, mat=GLOW)
         F.decal(H, [(x, z) for x, z in ring(s*.083+.012,1.913,.0045,.005,8)], 0xffffff, hd, .0125, mat=GLOW)
+        for i, p in enumerate(F.parts[first:]): p['face'] = 'lash' if not i else 'eye'
         F.decal(H, e([(.026,1.985),(.03,2.004),(.07,2.012),(.115,2.015),(.158,1.988),(.112,1.994),(.07,1.989)]), HAIR, hd, .008)
         F.decal(H, e([(.05,1.976),(.1,1.982),(.14,1.966),(.1,1.977)]), 0x9a5329, hd, .003)
+        for p in F.parts[-2:]: p['face'] = 'brow'
     F.decal(H, [(-.062,1.822),(-.03,1.812),(.01,1.810),(.05,1.817),(.078,1.833),(.05,1.796),(.012,1.784),(-.03,1.790)], 0x6a1a1c, hd, .003)
     F.decal(H, [(-.05,1.8175),(-.02,1.8105),(.012,1.809),(.045,1.8145),(.066,1.825),(.044,1.803),(.01,1.798),(-.026,1.802)], 0xfffaf0, hd, .005)
     F.decal(H, [(-.02,1.775),(.012,1.772),(.034,1.777),(.012,1.7755)], 0xa3572c, hd, .003)
+    for p in F.parts[-3:-1]: p['face'] = 'mouth'
     F.decal(H, [(0,2.036),(.0085,2.005),(.006,1.985),(0,1.98),(-.006,1.985),(-.0085,2.005)], 0xf03a14, hd, .004)
 
     # ---- headband follows the skull
@@ -179,6 +214,13 @@ def build():
     F.sheet([waist(1.098,.190),waist(1.096,.203),waist(1.052,.203),waist(1.05,.190)], LEATHER, ('hips','spine'), SATIN, wrap=True)
     for z in (1.099, 1.049): F.tube(waist(z, .2025), .007, GOLD, ('hips','spine'), closed=True, n=5)
     F.gem((0,.158,1.074), (.056,.056,.018), GOLD, 'hips', mat=METAL, n=12); F.gem((0,.171,1.074), (.032,.036,.018), 0xe3152f, 'hips', mat=(.35,.2), n=6)
+    # Segmented belt. Keep the leather visible between the enamel plaques.
+    for j in range(2, 31, 2):
+        a = tau*j/32
+        outward = unit(A(math.sin(a)/1.05, math.cos(a)/.80, 0))
+        centre = waist(1.074, .204)[j]
+        F.gem(centre, (.023,.021,.007), GOLD, 'hips', facing=outward, mat=METAL, n=4)
+        F.gem(centre+outward*.006, (.012,.011,.005), TEAL, 'hips', facing=outward, mat=SATIN, n=4)
     for s, l in ((-1,.42),(-.45,.34)):  # knotted sash ends on the left hip
         x = -.17+.03*s; P = spline([(x,.09,1.06),(x-.05,.13,.94),(x-.055+.02*s,.145,.80),(x-.03,.15,1.06-l)], 5)
         g = [[p + A(-.6,.8,0)*0 + A(.8,.6,0)*w*(.018+.026*i/len(P)) for w in (-1,-.4,.4,1)] for i, p in enumerate(P)]
@@ -199,7 +241,12 @@ def build():
             g.append([A(x+dx*u+q*W, y-.05*u + .012*math.cos(q*3+u) + wave, 1.60-.17*u + tip*.11*(1-abs(q))*-1 + tip*.07) for q in (-1,-.5,0,.5,1)])
         F.sheet(g, lambda V, c=c, c2=c2: mix(rgb(c), rgb(c2), smooth(1.55,.85,V[:,2])[:,None]), tuple(f'{name}{i}' for i in range(5)), power=4)
         F.tube([row[0] for row in g], .006, GOLD, tuple(f'{name}{i}' for i in range(5)), n=4); F.tube([row[-1] for row in g], .006, GOLD, tuple(f'{name}{i}' for i in range(5)), n=4)
-        for q in (-.55, 0, .55): F.gem(A(x+dx*4.7+q*w, y-.245, .82-.02), (.012,.02,.008), SUN, f'{name}4', facing=(0,-1,0), mat=METAL, n=4)
+        # Follow the actual folds and skin the chevrons to the same two tail joints.
+        for k in (11,13):
+            braid = [g[k + (j == 2)][j]+A(0,-.005,0) for j in range(5)]
+            F.tube(braid,.005,SUN,(f'{name}3',f'{name}4'),n=4)
+        for j in (1,2,3):
+            F.gem(g[14][j]+A(0,-.006,0), (.012,.020,.006), SUN, f'{name}4', facing=(0,-1,0), mat=METAL, n=4)
 
     # ---- arms
     for s, S in ((-1,'L'), (1,'R')):
@@ -220,7 +267,16 @@ def build():
             e1 = A(0,1,0); e2 = np.cross(up, e1)
             F.tube([c + up*.012 + (math.cos(tau*j/22)*e1*r + math.sin(tau*j/22)*e2*r*.965) for j in range(22)], .0095, SUN, ('chest','arm'+S), closed=True, n=5); F.parts[-1]['power'] = 3
         up = unit(A(s*.72,0,.70)); c = sh + ud*.005 + A(s*.012,0,.012)
-        F.gem(c + up*.106, (.03,.03,.018), 0x18b8c8, ('chest','arm'+S), facing=up, mat=(.35,.2), n=8); F.parts[-1]['power'] = 3
+        # Sunray inlay around the tall cabochon on each shoulder.
+        for j in range(8):
+            a = tau*j/8
+            radial = math.cos(a)*e1 + math.sin(a)*e2
+            normal = unit(up + radial*.72)
+            F.gem(c+up*.084+radial*.064, (.017,.017,.009), BRONZE if j%2 else SUN,
+                  ('chest','arm'+S), facing=normal, mat=METAL, n=4)
+            F.parts[-1]['power'] = 3
+        F.gem(c + up*.101, (.046,.046,.014), SUN, ('chest','arm'+S), facing=up, mat=METAL, n=12); F.parts[-1]['power'] = 3
+        F.gem(c + up*.112, (.033,.033,.021), 0x18b8c8, ('chest','arm'+S), facing=up, mat=(.35,.2), n=8); F.parts[-1]['power'] = 3
         # bracer
         g = [ring(el+fd*(.115+.17*u), fd, r) for u, r in ((0,.05),(.02,.063),(.5,.058),(.97,.053),(1,.042))]
         F.sheet(g, gradient(DARK, LEATHER, 1.1, 1.25), 'fore'+S, SATIN, wrap=True)

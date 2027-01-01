@@ -1,4 +1,4 @@
-"""The score. uv run --with numpy --with scipy scripts/audio/score.py   (needs ffmpeg)
+"""Archived prototype score. uv run --with numpy --with scipy scripts/audio/score.py   (needs ffmpeg)
 One hero theme runs through every piece: on flute in the menu, on brass against the King
 and with full choir against the Eclipse. The valley and battle tracks share bars and key,
 so the game can fade between them mid phrase."""
@@ -111,10 +111,11 @@ def sting(good):
 
 PAD = .25  # decoders add silence, so loops carry a little of themselves on both ends
 def save(name, y, loop, rate='112k'):
+    Path('dist/legacy-music').mkdir(parents=True, exist_ok=True)
     if loop: k = int(PAD*SR); y = np.concatenate([y[:, -k:], y, y[:, :k]], 1)
     wav = Path('/tmp')/f'veer-{name}.wav'; w = wave.open(str(wav), 'wb'); w.setparams((2, 2, SR, 0, 'NONE', '')); w.writeframes((np.clip(y, -1, 1)*32000).astype('<i2').T.tobytes()); w.close()
-    subprocess.run(['ffmpeg','-y','-loglevel','error','-i',str(wav),'-c:a','libmp3lame','-b:a',rate,f'src/music/{name}.mp3'], check=True); wav.unlink()
-    print(name, round(y.shape[1]/SR, 3), 's  peak', round(float(np.abs(y).max()), 3), ' rms', round(float(np.sqrt((y**2).mean())), 3), Path(f'src/music/{name}.mp3').stat().st_size)
+    subprocess.run(['ffmpeg','-y','-loglevel','error','-i',str(wav),'-c:a','libmp3lame','-b:a',rate,f'dist/legacy-music/{name}.mp3'], check=True); wav.unlink()
+    print(name, round(y.shape[1]/SR, 3), 's  peak', round(float(np.abs(y).max()), 3), ' rms', round(float(np.sqrt((y**2).mean())), 3), Path(f'dist/legacy-music/{name}.mp3').stat().st_size)
 if __name__ == '__main__':
     pick = sys.argv[1:]
     for name, make, loop in (('menu',menu,1),('valley',valley,1),('battle',battle,1),('king',lambda: dark(146, 16, False),1),('eclipse',lambda: dark(158, 32, True),1),('victory',lambda: sting(True),0),('defeat',lambda: sting(False),0)):

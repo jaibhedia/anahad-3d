@@ -1,10 +1,11 @@
 import * as T from 'three'
 import {rand,pick,group,box,gem,tube,beam,hoop,part,glow,batch,basic,fuse,PI,TAU} from './art.js'
-import {sites,treasures,pathX,ground,distance,clamp} from './journey.js'
+import {sites,treasures,fields,inField,pathX,ground,distance,clamp} from './journey.js'
+import {valleyAir} from './air.js'
 
 function skyAndHills(scene) {
   const dome=new T.Mesh(new T.SphereGeometry(240,36,16),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,
+    side:T.BackSide,depthWrite:false,uniforms:{dusk:{value:0}},
     vertexShader:`
       varying vec3 dir;
       void main(){
@@ -12,6 +13,7 @@ function skyAndHills(scene) {
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
+      uniform float dusk;
       varying vec3 dir;
       float hash(vec2 p){
         return fract(sin(dot(mod(p,1000.),vec2(127.1,311.7)))*43758.5453123);
@@ -23,13 +25,15 @@ function skyAndHills(scene) {
       }
       void main(){
         vec3 ray=normalize(dir);
-        float t=smoothstep(-.08,.57,ray.y);
-        vec3 color=mix(vec3(1.,.9,.63),vec3(.074,.502,.98),pow(t,.52));
+        float t=smoothstep(.02,.60,ray.y);
+        vec3 color=mix(vec3(1.,.61,.38),vec3(.33,.42,.75),pow(t,.54));
         vec2 uv=ray.xz*2.45/max(.06,ray.y+.12);
         float clouds=noise(uv)*.61+noise(uv*2.2)*.25+noise(uv*5.)*.1+noise(uv*13.)*.04;
-        color=mix(color,vec3(1.,.968,.849),smoothstep(.51,.65,clouds)*.93);
-        float sun=max(0.,dot(ray,normalize(vec3(-.43,.42,-1.))));
-        color+=vec3(1.,.79,.4)*(pow(sun,16.)*.39+pow(sun,300.)*.84);
+        color=mix(color,vec3(1.,.85,.70),smoothstep(.45,.68,clouds)*.81);
+        float sun=max(0.,dot(ray,normalize(vec3(-.34,.19,-1.))));
+        color+=vec3(1.,.65,.24)*(pow(sun,15.)*.46+pow(sun,240.)*.94);
+        color+=vec3(1.,.91,.63)*smoothstep(.9987,.999,sun);
+        color=mix(color,color*vec3(.38,.18,.37)+vec3(.02,.008,.09),dusk);
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
       }`,
@@ -52,7 +56,9 @@ function terrain(scene) {
   const geo=new T.PlaneGeometry(98,192,280,548)
   geo.rotateX(-PI/2);geo.translate(0,0,-73)
   const pos=geo.attributes.position,colors=[]
-  const rock=new T.Color(0xecb36e),earth=new T.Color(0xc57c41),grass=new T.Color(0x8cbd38)
+  const rock=new T.Color(0xe1ad7d),earth=new T.Color(0xab694a),grass=new T.Color(0x86a556)
+  const paving=new T.Color(0xcb9474),pinkStone=new T.Color(0x9b7180),heather=new T.Color(0x7c647f)
+  const understory=new T.Color(0x165859),shadow=new T.Color(0x879dc7)
   for(let i=0;i<pos.count;i++) {
     let x=pos.getX(i)+rand(-.1,.1),z=pos.getZ(i)+rand(-.1,.1)
     let d=Math.abs(x-pathX(z))
@@ -61,7 +67,18 @@ function terrain(scene) {
     const patch=Math.sin(x*1.59+z*.38)*Math.cos(z*.9)+.52*Math.sin(z*2.63-x*.59)+rand(-.45,.45)
     const shade=clamp((edge+.39*patch+.38)*1.35,0,1)
     const color=rock.clone().lerp(earth,clamp(.23+.16*patch+.16*Math.cos(x*2.85)+.35*Math.max(0,edge+1),0,1))
-    color.lerp(grass,shade).lerp(new T.Color(0x288047),clamp((d-3.2)*.102-patch*.2,0,.98)*shade)
+    color.lerp(grass,shade).lerp(understory,clamp((d-3.2)*.102-patch*.2,0,.98)*shade)
+    if(inField(1,z)) {
+      const k=clamp((10-d)*.75,0,1),row=Math.floor(z/2.2),col=Math.floor((x+row%2*1.45)/2.9)
+      color.lerp(paving,k*.84).multiplyScalar(1+k*.11*Math.sin(row*31+col*7))
+    }
+    if(inField(2,z)) color.lerp(pinkStone,.28).lerp(heather,shade*.42)
+    // Cool broken patches beneath the canopy, including in the shadowless mode.
+    const canopy=Math.sin(.77*z-.32*x)+.6*Math.cos(1.7*z+.65*x)+.44*patch
+    const cover=clamp(.39+.47*canopy+.055*d,0,1)*clamp((z+120)/8,0,1)
+    color.r*=1-cover*(1-shadow.r)
+    color.g*=1-cover*(1-shadow.g)
+    color.b*=1-cover*(1-shadow.b)
     if(z<-114) color.lerp(earth,.7)
     color.multiplyScalar(rand(.925,1.05))
     colors.push(...color)
@@ -87,10 +104,10 @@ function terrain(scene) {
   }
 }
 const brown=0x64302a, ochre=0xbd6432, stone=0xd28143, light=0xf9b966, cream=0xffde88, dark=0x713535, gold=0xffb419
-function tree(g,x,y,z,size,pink=false) {
+function tree(canopies,g,x,y,z,size,pink=false) {
   const t=group(g,x,y-.16,z)
   t.scale.setScalar(size)
-  const lean=rand(-1,1),wood=pick([0x593033,0x744030,0x623031])
+  const lean=rand(-1,1),wood=pick([0x442938,0x60343c,0x483037])
   beam(t,wood,[0,0,0],[lean*.4,2.5,0],.64,.39)
   beam(t,wood,[lean*.4,2.46,0],[lean,4.85,0],.41,.232)
   for(let i=0;i<5;i++) {
@@ -100,12 +117,17 @@ function tree(g,x,y,z,size,pink=false) {
     beam(t,wood,[lean*.46,2.49,0],mid,.26,.18,7)
     beam(t,wood,mid,end,.18,.099,7)
   }
-  const palette=pink?[0x962455,0xe63f63,0xff695c,0xffaa81]:[0x124f39,0x297337,0x64a22c,0x98bd33]
+  const palette=pink?[0x862b51,0xdb4962,0xff7763,0xffba87]:[0x104244,0x146057,0x367b55,0x88a856]
   for(let i=0;i<25;i++) {
     const a=i*2.399,r=i<11?rand(2,3):rand(.1,2.45)
     const h=5.2+(2.5-r)*.69+rand(-.48,.61)
     const col=palette[clamp(Math.floor((h-4.43)*1.26+rand(-.6,.68)),0,3)]
-    gem(t,col,Math.cos(a)*r+lean,h,Math.sin(a)*r,rand(1.38,2.16),rand(.78,1.42),rand(1.43,2.21)).rotation.y=a
+    const crown=gem(t,col,Math.cos(a)*r+lean,h,Math.sin(a)*r,rand(1.38,2.16),rand(.78,1.42),rand(1.43,2.21))
+    crown.rotation.y=a
+    if(i<14&&Math.abs(x-pathX(z))<20) {
+      const center=crown.position.clone().multiplyScalar(size).add(t.position)
+      canopies.push({center,radius:crown.scale.clone().multiplyScalar(size),col,rotation:a})
+    }
     if(i<11&&i%2) {
       const l=rand(.6,1.8)
       tube(t,0x265331,Math.cos(a)*r+lean,h-l*.5-1,Math.sin(a)*r,.036,.01,l,5)
@@ -207,7 +229,7 @@ function temple(g,x,y,z,size,tiers=6) {
   }
   pennant(p,0,h+1.1,0,1.16)
 }
-function shrine(scene,g,{x,z}) {
+function shrine(scene,g,{x,z,symbol}) {
   const y=ground(x,z)
   const p=group(g,x,y,z)
   for(const [r,h,c] of [[2.61,.02,brown],[2.35,.166,light],[2.13,.258,ochre],[1.88,.335,light]]) {
@@ -225,6 +247,45 @@ function shrine(scene,g,{x,z}) {
   for(const [h,r,c] of [[.5,.92,dark],[.64,.817,gold],[.92,.7,ochre],[1.14,.936,light],[1.29,1,gold]]) {
     tube(p,c,0,h,0,r,r,h===.92?.45:.135)
   }
+  // Each entrance faces a different shrine silhouette.
+  let sunDisc
+  if(symbol==='leaf') {
+    for(const side of [-1,1]) for(let strand=0;strand<4;strand++) {
+      const x=side*(1.25+strand*.39)
+      let prev=[x,4.08,.24]
+      for(let i=1;i<=4+strand%3*2;i++){
+        const tip=[x+.09*Math.sin(i+strand),4.08-i*.18,.31+Math.cos(i)*.06]
+        beam(p,0x185841,prev,tip,.033,.021,5)
+        const sign=i%2?1:-1
+        gem(p,i%3===1?0x8dc555:0x3c9658,tip[0]+.08*sign,tip[1],tip[2],.108,.17,.044).rotation.z=sign*.76
+        if(i%3===0) gem(p,0xff9378,tip[0],tip[1],tip[2]+.07,.102,.11,.09)
+        prev=tip
+      }
+    }
+  } else if(symbol==='shield') {
+    for(const side of [-1,1]){
+      const x=side*1.94,y=1.24
+      hoop(p,brown,x,y,.22,.955,.165)
+      hoop(p,light,x,y,.37,.95,.051)
+      hoop(p,gold,x,y,.35,.73,.042)
+      for(let i=0;i<12;i++){
+        const a=TAU*i/12,s=Math.sin(a),c=Math.cos(a)
+        beam(p,ochre,[x,y,.24],[x+s*.91,y+c*.91,.24],.106,.072,8)
+        gem(p,cream,x+s*.95,y+c*.95,.42,.058)
+      }
+      tube(p,light,x,y,.33,.27,.32,.48,12).rotation.x=PI/2
+      gem(p,gold,x,y,.58,.176)
+    }
+  } else {
+    sunDisc=group(scene,x,y+5.22,z-.64)
+    for(const r of [.62,.91,1.05]) hoop(sunDisc,gold,0,0,0,r,.05)
+    for(let i=0;i<24;i++){
+      const a=TAU*i/24
+      gem(sunDisc,i%2?gold:light,Math.sin(a)*1.25,Math.cos(a)*1.25,0,.105,i%2?.24:.42,.093).rotation.z=-a
+    }
+    gem(sunDisc,gold,0,0,0,.57,.57,.23,1)
+    batch(sunDisc)
+  }
   const magic=group(scene,x,y,z)
   const beamMat=basic(0xffdd41,{transparent:true,opacity:.12,depthWrite:false,blending:T.AdditiveBlending})
   const beamOfLight=tube(magic,beamMat,0,6.43,0,.43,.877,10,24)
@@ -232,7 +293,7 @@ function shrine(scene,g,{x,z}) {
   const jewel=gem(magic,basic(0xffda35),0,2.19,0,.386,.68,.386)
   const aura=glow(magic,0,2.215,.41,0xffc41e,4.89,1)
   batch(p)
-  return {magic,jewel,aura,arch:p}
+  return {magic,jewel,aura,arch:p,symbol,sunDisc,spin:0}
 }
 
 function decorate(g,zs) {
@@ -245,7 +306,7 @@ function decorate(g,zs) {
     const y=ground(x,z)-.034
     const b=rand(.19,.66)*(i>250?1.33:1)
     for(let j=0;j<5;j++) {
-      const grass=part(g,leaf,pick([0x529125,0x87b728,0xb1c92c,0x368634]),x+rand(-.21,.21),y,z+rand(-.2,.2),b,b*rand(.59,1.18),b)
+      const grass=part(g,leaf,pick([0x3b8151,0x83a846,0xbbc54f,0x277454]),x+rand(-.21,.21),y,z+rand(-.2,.2),b,b*rand(.59,1.18),b)
       grass.rotation.set(rand(-.39,.37),rand(0,6.29),rand(-.86,.86))
     }
     if(i%5===1) {
@@ -270,10 +331,63 @@ function decorate(g,zs) {
   batch(g,false)
 }
 
-export function buildWorld(scene) {
+// A separate skyline for each field. Only the current set is drawn.
+// The sightline at the back of the clearing ends at its own altar.
+function skyline(scene,{x,z},i) {
+  const set=group(scene),edge=fields[i].north
+  const cliff=i===0?0x314a51:i===1?0x915045:0x553d5b
+  for(let j=-8;j<=8;j++) {
+    const pos=j*3.7,h=3+Math.abs(Math.sin(j*1.76))*3.4
+    gem(set,cliff,pos,.2,edge-4,4.5,h,3.7,1)
+    if(!i) {
+      // Pairs of mossy spreading trunks, with hanging roots and small blossoms.
+      const y=h*.71
+      beam(set,0x513238,[pos,0,edge-2],[pos*.78,y+4,edge-2],.72,.41)
+      for(let k=-1;k<=1;k++) {
+        const bx=pos*.78+2.7*k,by=y+3.8-Math.abs(k)*1.3
+        gem(set,k===1?0x397563:0x195957,bx,by,edge-2,4.7,2.65,4,1)
+        gem(set,0x779259,bx+.8,by+1.4,edge-1,3,1.78,2.9,1)
+        const tip=by-2.6-.8*Math.sin(j+k)
+        beam(set,0x548859,[bx,by,edge+.5],[bx-.2,tip,edge+.35],.09,.03)
+        gem(set,0xff9b7c,bx-.2,tip,edge+.35,.12)
+      }
+    } else if(i===1) {
+      const h=6.4+(j%3===0?1:0)
+      pillar(set,pos,-.6,edge-1,h)
+      for(let k=0;k<3;k++) box(set,k===1?light:brown,pos,h-.65+k*.32,edge-1,3.75,.32,k===1?2.05:1.65)
+      if(j%3===0) pennant(set,pos,h+.3,edge-1,1)
+    }
+  }
+  if(i===2) {
+    // A monumental pierced wheel rises behind the smaller, working sun disc.
+    const y=7.5
+    for(const r of [5.1,5.6,7.8,8.3]) hoop(set,r===5.6||r===8.3?light:ochre,x,y,edge-1,r,.19)
+    for(let j=0;j<24;j++) {
+      const a=j*TAU/24,point=r=>[x+Math.sin(a)*r,y+Math.cos(a)*r,edge-1]
+      beam(set,gold,point(5.1),point(8.2),.16,.085)
+      gem(set,j%2?cream:stone,...point(8.8),.32,j%2?.68:1.48,.29).rotation.z=-a
+    }
+  }
+  for(const side of [-1,1]) {
+    if(i===1) for(let j=0;j<5;j++) {
+      const px=x+side*10,py=ground(px,z+j*4.3)
+      pillar(set,px,py,z+j*4.3,4.6)
+      box(set,light,px,py+4.63,z+j*4.3,1.6,.36,4.4)
+    }
+    if(i===2) for(let j=0;j<4;j++) {
+      const px=x+side*(9+j*2.7)
+      pillar(set,px,0,edge-.9,11-j*1.6)
+      pennant(set,px,11-j*1.6,edge-.9,1.8)
+    }
+  }
+  batch(set)
+  return set
+}
+
+export function buildWorld(scene,reduced,focusDepth) {
   const dome=skyAndHills(scene)
   const trimTerrain=terrain(scene)
-  const obstacles=[],landmarks=group(scene),jewels=sites.map(s=>shrine(scene,scene,s))
+  const obstacles=[],canopies=[],landmarks=group(scene),jewels=sites.map(s=>shrine(scene,scene,s))
   for(const {x,z} of sites) {
     obstacles.push({x,z,r:1.05},{x:x+1.67,z:z-.6,r:.53},{x:x-1.67,z:z-.6,r:.53})
   }
@@ -299,30 +413,36 @@ export function buildWorld(scene) {
       for(let i=0;i<16;i++) {
         const x=side*rand(26,38),z=rand(start-24,start),h=rand(1.3,9)
         gem(forest,pick([0x977059,0xa97652,0x805552,0x74473d]),x,h*.3-1,z,rand(2.4,6.2),h,rand(2,4.3))
-        if(i%2===1) tree(forest,x,h*.67,z,rand(.86,1.74))
+        if(i%2===1) tree(canopies,forest,x,h*.67,z,rand(.86,1.74))
       }
       for(let i=0;i<11;i++) {
         const z=rand(start-24,start),x=pathX(z)+rand(7.74,24)*side
         if(Math.abs(x)>25||z<-115||Math.abs(x)<14&&z>-49||[...sites,...treasures,...obstacles].some(p=>distance(p,{x,z})<(p.r||1)+1.76)) continue
-        tree(forest,x,ground(x,z),z,rand(.74,1.54),rand()<.129)
+        tree(canopies,forest,x,ground(x,z),z,rand(.74,1.54),rand()<.129)
         obstacles.push({x,z,r:.71})
       }
       for(let i=0;i<68;i++) {
         const z=rand(start-24,start),x=pathX(z)+rand(4.36,24)*side,r=rand(.27,1.42)
         if(z<-114||[...sites,...treasures].some(s=>distance({x,z},s)<3.12)) continue
         const bush=i%3!==0
-        const c=bush?pick([0x267432,0x539422,0x236335,0x73a732]):pick([0x936858,0xab8162,0xa37252,0x77524d])
+        const c=bush?pick([0x206547,0x51834b,0x185443,0x699646]):pick([0x936858,0xab8162,0xa37252,0x77524d])
         const y=ground(x,z)
-        gem(forest,c,x,y+r*.17,z,r,r*rand(.45,1.12),r*.84).rotation.y=rand(0,6)
-        if(!bush&&r>1) obstacles.push({x,z,r:r*.81})
-        if(bush) gem(forest,0x80af33,x+r*.51,y+r*.69,z,r*.72,r*.46,r*.66)
+        const shrub=gem(forest,c,x,y+r*.17,z,r,r*rand(.45,1.12),r*.84)
+        shrub.rotation.y=rand(0,6)
+        if(bush) {
+          const top=gem(forest,0x71974c,x+r*.51,y+r*.69,z,r*.72,r*.46,r*.66)
+          if(Math.abs(x-pathX(z))<12) {
+            canopies.push({center:shrub.position,radius:shrub.scale,col:c,rotation:shrub.rotation.y})
+            canopies.push({center:top.position,radius:top.scale,col:0x71974c})
+          }
+        } else if(r>1) obstacles.push({x,z,r:r*.81})
       }
     }
     batch(forest)
     if(k<6) decorate(group(scene),start)
   }
   for(const [x,z,s,pink] of [[-9.82,-4.57,1.58],[-9.4,-13.5,1.27,true],[11.26,-7.36,1.59],[11,-19,.91],[-8,-23,.96],[-4.64,-28.2,.81],[9,-33.4,1.031,true],[-21.4,-52,1.44,true],[17,-88,1.4,true],[-6,-97,1.4],[18,-129,1.88,true],[-18,-129,1.83,true]]) {
-    tree(landmarks,x,ground(x,z),z,s,pink)
+    tree(canopies,landmarks,x,ground(x,z),z,s,pink)
     obstacles.push({x,z,r:.7*s})
   }
   for(const s of [-1,1]) for(let i=0;i<7;i++) pillar(landmarks,16*s,0,-116-5*i,4.36)
@@ -343,15 +463,15 @@ export function buildWorld(scene) {
     fuse(c)
     return c
   })
-  const motes=new T.BufferGeometry(),points=[]
-  for(let i=0;i<900;i++) points.push(rand(-25,25),rand(.33,7),rand(-140,4))
-  motes.setAttribute('position',new T.Float32BufferAttribute(points,3))
-  const dust=new T.Points(motes,new T.PointsMaterial({color:0xfff5ad,size:.059,transparent:true,opacity:.89}))
-  scene.add(dust)
+  const backdrops=sites.map((s,i)=>skyline(scene,s,i))
+  for(const side of [-1,1]) for(let j=0;j<5;j++)
+    obstacles.push({x:sites[1].x+side*10,z:sites[1].z+j*4.3,r:.64})
+  const air=valleyAir(scene,reduced,canopies,focusDepth)
   const trim=[]
   scene.traverse(o=>{if(o.userData.trim) trim.push(o.userData.trim)})
+  const shadowGem=new T.Color(0xa560ed)
   let cell
-  return {obstacles,animate(g,t,camera,low){
+  return {obstacles,animate(g,t,camera,low,dusk){
     const next=[Math.round(g.hero.x/3),Math.round(g.hero.z/3),low].join(',')
     if(next!==cell) {
       trimTerrain(g.hero,low)
@@ -359,24 +479,31 @@ export function buildWorld(scene) {
       cell=next
     }
     dome.position.copy(camera.position)
-    jewels.forEach(({magic,jewel,aura,arch},i)=>{
+    dome.material.uniforms.dusk.value=dusk
+    air(t,dusk)
+    backdrops.forEach((set,i)=>set.visible=i===g.completed)
+    jewels.forEach(({magic,jewel,aura,arch,symbol,sunDisc},i)=>{
       const dx=arch.position.x-g.hero.x, dz=arch.position.z-g.hero.z
       const cx=camera.position.x-g.hero.x,cz=camera.position.z-g.hero.z
       const along=(dx*cx+dz*cz)/Math.hypot(cx,cz)
       const across=(dx*cz-dz*cx)/Math.hypot(cx,cz)
-      arch.visible=Math.abs(dz)<(low?42:75)&&(along<.45||along>Math.hypot(cx,cz)+1.7||Math.abs(across)>3.45)
-      magic.visible=i<=g.completed && arch.visible
-      jewel.rotation.y=t*2
-      jewel.position.y=2.34+.17*Math.sin(t*3)
-      const color=i<g.completed?0x4cfbc8:0xffce16
-      magic.children[0].material.color.setHex(color)
-      jewel.material.color.setHex(color)
-      aura.material.color.setHex(color)
+      arch.visible=i===g.completed&&Math.abs(dz)<(low?42:75)&&(along<.45||along>Math.hypot(cx,cz)+1.7||Math.abs(across)>3.45)
+      if(sunDisc) {
+        sunDisc.visible=arch.visible
+        if(!g.restoration) jewels[i].spin=t
+        sunDisc.rotation.z=reduced?0:(t-jewels[i].spin)*.18*g.restoration
+      }
+      magic.visible=arch.visible
+      jewel.rotation.y=reduced?0:t*2
+      jewel.position.y=2.34+(reduced?0:.17*Math.sin(t*3))
+      const light=symbol==='shield'?0x8feaff:symbol==='sun'?0xff942c:0xffce16
+      const color=jewel.material.color.setHex(light).lerp(shadowGem,dusk)
+      magic.children[0].material.color.copy(color)
+      aura.material.color.copy(color)
     })
     coins.forEach((c,i)=>{
-      c.visible=!g.coins.has(i)&&distance(c.position,g.hero)<32
+      c.visible=inField(g.completed,c.position.z)&&!g.coins.has(i)&&distance(c.position,g.hero)<32
       c.rotation.y=t*2+i; c.position.y=ground(c.position.x,c.position.z)+.95+Math.sin(t*3.14+i)*.123
     })
-    dust.position.set(Math.sin(t*.6)*1.1,Math.sin(t*.69)*.28,Math.cos(t*.32))
   }}
 }

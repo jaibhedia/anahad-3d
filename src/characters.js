@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {Figure,loadCast,traceBlade} from './figure.js'
+import {mouthAt} from './dialogue.js'
 import {createStance} from './stance.js'
 import {SwordTrail,ghostPaint} from './combat.js'
 import {CHARGE_TIME,HERO,MOVES} from './battle.js'
@@ -20,7 +21,7 @@ export function makeHero(scene,fx) {
     scene.add(ghost.root);ghost.root.visible=false
     return {ghost,life:0}
   })
-  let nextGhost=0,lastGhost=0,angle=0,lift=0,lastStep=-1
+  let expression=0,nextGhost=0,lastGhost=0,angle=0,lift=0,lastStep=-1
   const boot=new T.Vector3()
   const palm=new T.Vector3(),bladeA=new T.Vector3(),bladeB=new T.Vector3()
   return {root,figure,palm,bladeA,bladeB,animate(h,t,dt,foes=[]) {
@@ -32,7 +33,7 @@ export function makeHero(scene,fx) {
     const gait=h.speed>4.4?'run':'sneak',legs=[gait,stride*figure.clips[gait].duration,true]
     const alert=h.chain>0||foes.some(e=>distance(e,h)<11)
     let base,upper,key,fade=.09
-    if(h.salute!==undefined) {base=['salute',t,true];key='salute';fade=.35}
+    if(h.emote) {base=[h.emote,h.phase*figure.clips[h.emote].duration,false];key=h.emote;fade=.16}
     else if(act?.name==='blast') {
       base=moving?legs:['blast',act.t,false];upper=moving?['blast',act.t,false]:null
       key='blast'+moving+(act.id??=Math.random());fade=.05
@@ -42,6 +43,20 @@ export function makeHero(scene,fx) {
     else if(moving) {base=legs;key=gait;fade=.12}
     else {base=[alert?'guard':'idle',t,true];key=base[0];fade=.18}
     figure.play(dt,base,upper,key,fade,stance)
+    // Three Blender shape keys sit over the skeletal performance. Blinks
+    // follow the nod in dialogue and the first beat of a hit in combat.
+    const u=h.phase||0,determined=h.emote==='resolve'||!h.emote&&(h.charge||h.beam||alert||act)
+    const target=determined?.94:h.emote==='relief'?Math.max(0,.75-u*2.6):.3
+    expression+=(target-expression)*(1-Math.exp(-dt*11))
+    const blink=h.emote?Math.abs(u-(h.emote==='relief'?.12:.565))*3.6:Math.abs((t+.36*Math.sin(t*1.5))%3.42-2)
+    const lids=act?.name==='death'?1:act?.name==='hurt'&&act.t<.16?.92:clamp((.115-blink)*14,0,1)
+    const speaking=h.mouth??(h.reply?mouthAt(h.reply.id,(performance.now()-h.reply.at)/1000):0)
+    for(const mesh of figure.meshes) {
+      const weights=mesh.morphTargetInfluences,idx=mesh.morphTargetDictionary
+      weights[idx.Blink]=lids
+      weights[idx.Resolve]=expression
+      weights[idx.Speak]=speaking
+    }
     figure.sway(dt,t,h.act||moving?.55:.22)
     // A charge draws Veer up onto his toes and full power makes him hum.
     lift+=((h.charge>=CHARGE_TIME?.06:0)-lift)*Math.min(1,dt*8)
@@ -83,6 +98,27 @@ const looks={
   grahan:{rim:0xffa040,rimPower:1.7,stride:0,bar:7},
 }
 const clipFor={roam:'idle',spawn:'spawn',hurt:'hurt',stun:'stun',dead:'death'}
+// A separate silhouette for each duel. Reuse the same instanced stones when
+// the character pool lends this body to a later encounter.
+function regalia(root,type,color) {
+  const heavy=type==='brute',high=type==='caster',count=heavy?6:high?12:9
+  const crown=group(root,0,heavy?1.85:high?2:1.25,.34)
+  const radius=heavy?.96:high?.88:.64
+  const hoop=new T.Mesh(new T.TorusGeometry(radius,.024,5,48),basic(0xffcc79))
+  const gems=new T.InstancedMesh(new T.OctahedronGeometry(1),basic(color),count)
+  const stone=new T.Object3D()
+  for(let i=0;i<count;i++){
+    const angle=i*2*PI/count
+    stone.rotation.z=angle
+    stone.position.set(-Math.sin(angle)*radius,Math.cos(angle)*radius,0)
+    stone.scale.set(heavy?.17:.068,high&&i%2?.1:heavy?.22:.245,.084)
+    stone.updateMatrix()
+    gems.setMatrixAt(i,stone.matrix)
+  }
+  crown.add(hoop,gems)
+  crown.rotation.x=heavy?-1.1:-.18
+  return crown
+}
 export function makeDemon(scene,type) {
   const look=looks[type],figure=new Figure(type,look),{root}=figure,m=MOVES[type]
   scene.add(root)
@@ -91,13 +127,18 @@ export function makeDemon(scene,type) {
   bar.add(new T.Mesh(new T.PlaneGeometry(1.36,.17),basic(0x24102c)))
   const fill=new T.Mesh(new T.PlaneGeometry(1.26,.09),basic(0xff5a4a)),ghost=new T.Mesh(fill.geometry,basic(0xffe6a8))
   ghost.position.z=.006;fill.position.z=.012;bar.add(ghost,fill)
-  let shown=1
+  let shown=1,crown
   const tip=new T.Vector3()
   return {root,figure,type,tip,busy:false,
     release() {this.busy=false;root.visible=bar.visible=false;shown=1;figure.live.fade.value=0;figure.key='';for(const chain of figure.chains) chain.ready=false},
     animate(e,t,dt,camera,y) {
       root.visible=true
       const size=e.scale??1
+      if(e.warden&&!crown) crown=regalia(root,type,e.warden.color)
+      if(crown){
+        crown.visible=!!e.warden&&e.hp>0
+        crown.rotation.z=t*(type==='imp'?-1:.56)
+      }
       let base,key=e.state,fade=.1,sink=0
       if(e.state==='attack') {base=[e.move,e.t,false];key=e.move}
       else if(e.state==='roam'&&e.speed>.5) {base=['walk',look.stride?e.walk/look.stride*figure.clips.walk.duration:t,true];key='walk';fade=.16}
@@ -123,10 +164,10 @@ export function makeDemon(scene,type) {
       for(const mesh of figure.meshes) mesh.castShadow=gone<.3
       blob.visible=sink<.4&&gone<.3
       figure.bones.tip.getWorldPosition(tip)
-      bar.visible=!e.boss&&e.hp>0&&e.hp<e.max
+      bar.visible=!e.boss&&!e.warden&&e.hp>0&&e.hp<e.max
       shown+=(e.hp/e.max-shown)*Math.min(1,dt*5)
       if(bar.visible) {
-        bar.position.set(e.x,y+look.bar,e.z);bar.quaternion.copy(camera.quaternion)
+        bar.position.set(e.x,y+look.bar*size,e.z);bar.quaternion.copy(camera.quaternion)
         bar.scale.setScalar(type==='brute'?1.35:1)
         for(const [part,k] of [[fill,e.hp/e.max],[ghost,Math.max(shown,e.hp/e.max)]]) {part.scale.x=k;part.position.x=-.63*(1-k)}
       }

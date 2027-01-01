@@ -134,6 +134,17 @@ class Rig:
                 p = self.info[b][1]; q = quat(R[p].T @ R[b] if p else R[b])
                 if b in prev and prev[b] @ q < 0: q = -q
                 prev[b] = q; rots[b].append(q)
+        # Short recoveries can flip the wrist pole in a single frame. Spread the
+        # rotation across adjacent keys, preserving the clip endpoints and timing.
+        if self.name == 'Veer' and name in ('dash','cast','blast','slash1','slash4','cut','slam'):
+            for b, track in rots.items():
+                if not b.startswith(('arm','fore','hand')): continue
+                for _ in range(9):
+                    q = np.asarray(track)
+                    fast = np.abs((q[1:]*q[:-1]).sum(axis=1)) < math.cos(math.radians(22))
+                    if not fast.any(): break
+                    for i in np.flatnonzero(fast[1:] | fast[:-1])+1:
+                        track[i] = unit(q[i-1] + 2*q[i] + q[i+1])
         for b, q in rots.items():
             step = 2*np.degrees(np.arccos(np.clip(np.abs(np.sum(np.array(q)[1:]*np.array(q)[:-1], 1)), 0, 1))); i = int(step.argmax())
             if step[i] > 48: print(f'  CHECK {self.name} {name} {b}: {step[i]:.0f} degrees at {ts[i]:.2f}s')
@@ -174,5 +185,5 @@ def export(rig, path):
     bpy.context.scene.render.fps = FPS
     bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', use_selection=True, export_yup=True,
         export_animations=True, export_animation_mode='NLA_TRACKS', export_force_sampling=False, export_optimize_animation_size=False,
-        export_vertex_color='ACTIVE', export_materials='EXPORT', export_skins=True, export_def_bones=False, export_morph=False)
+        export_vertex_color='ACTIVE', export_materials='EXPORT', export_skins=True, export_def_bones=False, export_morph=True, export_morph_normal=False)
     for t in rig.object.animation_data.nla_tracks: t.mute = True

@@ -34,6 +34,49 @@ export const sites = [
     source: 'https://whc.unesco.org/en/list/246/',
   },
 ]
+// Each field has its own entrance, return boundary and backdrop beyond the shrine.
+// The final threshold leads to the two forms of Grahan.
+export const fields = [
+  {name:'Forest Shrine', chapter:'Level I', entry:{x:0,z:0}, north:-29, south:5,
+    haze:0x547486, sky:0x93b6ff, sun:0xffb7ab, music:'valley', duel:'briar',
+    relief:'The forest breathes again.'},
+  {name:'Stone Courtyard', chapter:'Level II', entry:{x:-3,z:-35}, north:-64, south:-31,
+    haze:0x90687e, sky:0xb5a2ed, sun:0xffb476, music:'stonefield', duel:'rampart',
+    relief:'The stones glow again.'},
+  {name:'Sun Pavilion', chapter:'Level III', entry:{x:-1,z:-70}, north:-106, south:-66,
+    haze:0x645a99, sky:0xaba8ff, sun:0xff9f93, music:'pavilion', duel:'mirage',
+    relief:'The sun wheel turns again.'},
+  {name:'Sun Temple', chapter:'Finale', entry:{x:4,z:-109}, north:-146, south:-108,
+    haze:0x634060, sky:0xc097dc, sun:0xff9058, music:'pavilion', duel:'king'},
+]
+export const inField=(i,z)=>z>=fields[i].north&&z<=fields[i].south
+// The wardens are fictional. Each codex entry shares its site's museum or heritage source.
+export const trials = [
+  {
+    name:'Briar', hp:160, type:'imp', color:0x54ffe0, tactic:'Fast pursuit. Dodge sideways.',
+    quest:'The mountain bearer', goal:'Cast Healing Leaf',
+    story:'A painting made around 1790 tells the story in two moments. Above, Hanuman flies with the peak. Below, he brings its herbs to Rama and Lakshmana.',
+    question:'Who receives the herbs in the painting?',
+    answers:['Rama and Lakshmana','The five Pandavas','Surya and his horses'], correct:0,
+    hint:'Look at the two brothers in the second moment.'
+  },
+  {
+    name:'Rampart', hp:280, type:'brute', color:0xffac52, tactic:'Leave the circle. Dash through the ripple.',
+    quest:'A city of stone', goal:'Raise Stone Shield',
+    story:'Between the 14th and 16th centuries, travellers wrote about the palaces and temples at Hampi. It was the last capital of the Vijayanagara Empire.',
+    question:'Which empire made Hampi its capital?',
+    answers:['Maurya','Chola','Vijayanagara'], correct:2,
+    hint:'The name begins with V.'
+  },
+  {
+    name:'Mirage', hp:235, type:'caster', color:0xf28aff, tactic:'Slash to return the orbs.',
+    quest:'First light on the coast', goal:'Release Sun Burst',
+    story:'On the coast of Odisha, sunlight reaches Konark from across the Bay of Bengal. Its builders gave the temple the shape of Surya’s chariot, with rows of stone wheels along the base.',
+    question:'Which body of water lies off the coast of Konark?',
+    answers:['Arabian Sea','Bay of Bengal','Gulf of Kutch'], correct:1,
+    hint:'Odisha faces east. Look for the bay.'
+  }
+]
 export const arena = {x:0,z:-132,name:'Sun Temple'}
 // The gate that opens when the King falls, and the lesson that wakes the Sun Blade.
 export const rift = {

@@ -2,7 +2,7 @@ import {createEffects} from './combat.js'
 import * as T from 'three'
 import {makeHero,makeDemon} from './characters.js'
 import {buildWorld} from './world.js'
-import {ground,sites,arena,realm,rift,distance} from './journey.js'
+import {ground,sites,fields,arena,realm,rift,distance} from './journey.js'
 import {createGate,createRealm} from './realm.js'
 import {createFinish} from './post.js'
 import {settings,watch} from './settings.js'
@@ -56,10 +56,11 @@ export function createScene(canvas,game) {
   shadow.mapSize.set(1024,1024)
   Object.assign(shadow.camera,{left:-25,right:25,top:25,bottom:-25,near:.5,far:102})
   shadow.normalBias=.029;shadow.bias=-.00017
-  const valley=group(scene),world=buildWorld(valley),gate=createGate(scene),island=createRealm(scene)
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+  const focusDepth={value:0}
+  const valley=group(scene),world=buildWorld(valley,reduced,focusDepth),gate=createGate(scene),island=createRealm(scene)
   const wheel=sunWheel(scene)
   // Cut away foreground scenery when trees or stonework pass between Veer and the camera.
-  const focusDepth={value:0}
   const scenery=new T.MeshLambertMaterial()
   scenery.onBeforeCompile=shader=>{
     shader.uniforms.focusDepth=focusDepth
@@ -73,7 +74,6 @@ export function createScene(canvas,game) {
        }`)
   }
   scene.traverse(m=>{ if(m.isInstancedMesh && m.castShadow && m.geometry.attributes.position.count>9) m.material=scenery })
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
   const fx=createEffects(scene,reduced),player=makeHero(scene,fx)
   // Demon bodies are recycled. The first few of each kind are built before play starts.
   const bodies=[],cast=new Map()
@@ -103,6 +103,7 @@ export function createScene(canvas,game) {
     renderer.shadowMap.enabled=!low;resize()
     scene.traverse(o=>{if(o.isMesh) for(const m of [o.material].flat()) m.needsUpdate=true})
   })
+  const tint=new T.Color()
   let rush=0
   function render(g,t,real,shot,simulated=real) {
     if(!low&&real>0){
@@ -120,7 +121,12 @@ export function createScene(canvas,game) {
     const demons=shot?shot.demons||[]:g.enemies
     player.root.visible=!shot||!!shot.hero
     player.root.position.set(h.x,py+.014,h.z)
-    if(player.root.visible) player.animate(h,t,dt,demons.filter(e=>e.hp>0))
+    if(player.root.visible) {
+      // A quiet moment after each duel. Any movement or action takes priority.
+      const rest=!shot&&g.restoration>.16&&g.restoration<1&&!h.act&&!h.beam&&!h.charge&&h.speed<.5
+      const pose=rest?{...h,emote:'relief',phase:(g.restoration-.16)/.84}:h
+      player.animate(pose,t,dt,demons.filter(e=>e.hp>0))
+    }
     for(const [id,b] of cast) if(!demons.some(e=>e.id===id&&e.type===b.type)) {b.release();cast.delete(id)}
     for(const e of demons) {
       if(!cast.has(e.id)) cast.set(e.id,body(e.type))
@@ -169,7 +175,8 @@ export function createScene(canvas,game) {
       wheel.scale.setScalar(shot.radiance)
       wheel.rotation.z=t*.17
     }
-    const dusk=shot?.dusk||0,dawn=shot?.dawn||0
+    const field=fields[shot?.focus===arena||shot?.focus===rift?3:g.completed],sunrise=g.restoration*g.restoration*(3-2*g.restoration)
+    const dusk=shot?(shot.dusk||0):(1-sunrise)*(g.battle?.96:.82),dawn=shot?.dawn||0
     const fury=island.update(away,t,real,(shot?shot.fury:g.boss.phase>1)&&!dawn,dawn,camera)||0
     if(away) {
       // Moonless violet from above and a hot rim from the hidden sun.
@@ -177,22 +184,26 @@ export function createScene(canvas,game) {
       sun.intensity=2+dawn*.8;sun.color.setHex(dawn>.4?0xffe0a0:fury>.5?0xff9a80:0xffc89a)
       scene.fog.color.setHex(dawn>.4?0xc07a50:0x1c0f38);scene.fog.density=.0085
     } else {
-      skyLight.color.setHex(0xe0eeff);skyLight.groundColor.setHex(0xffd3cf);skyLight.intensity=2.04-dusk*.9
-      sun.intensity=2.14-dusk*1.15;sun.color.setHex(dusk?0xffbaa0:0xffefc8)
-      scene.fog.color.setHex(dusk?0x935890:0xffe5c4);scene.fog.density=.0138
+      skyLight.color.setHex(0xc2daff).lerp(tint.setHex(field.sky),dusk)
+      skyLight.groundColor.setHex(0xb69ac3).lerp(tint.setHex(0x785778),dusk)
+      skyLight.intensity=1.6-dusk*.41
+      sun.intensity=2.63-dusk*1.53
+      sun.color.setHex(0xffd9b5).lerp(tint.setHex(field.sun),dusk)
+      scene.fog.color.setHex(0xf1c1b5).lerp(tint.setHex(field.haze),dusk)
+      scene.fog.density=.019+dusk*.012
     }
     const target=sun.target.position
     target.set(Math.round(focus.x),0,Math.round(focus.z)-8)
-    sun.position.copy(target).add(away?new T.Vector3(-14,46,-26):new T.Vector3(-30,48,18))
-    fill.intensity=shot?.fill??(away?shot?1.75:1.5:0);fill.color.setHex(away?0xd8c8ff:0xffe2c4)
+    sun.position.copy(target).add(away?new T.Vector3(-14,46,-26):new T.Vector3(-30,40,-16))
+    fill.intensity=shot?.fill??(away?shot?1.75:1.5:.59);fill.color.setHex(away?0xd8c8ff:0xffe2c4)
     fill.target.position.set(focus.x,1,focus.z);fill.position.copy(camera.position).y+=4
     camera.updateMatrixWorld()
-    if(!away) world.animate(shot?{...g,hero:focus}:g,t,camera,low)
+    if(!away) world.animate(shot?{...g,hero:focus}:g,t,camera,low,dusk)
     if(low) {renderer.setRenderTarget(null);renderer.render(scene,camera);return}
     const {look,cut}=finish,h1=!shot&&g.hero.hp===1
     rush+=((shot?.rush??Math.min(1,kick*.8+(g.hero.act?.name==='dash'?.35:0)+(g.slow>0?.3:0)))-rush)*Math.min(1,real*14)
-    look.rush.value=reduced?0:rush;look.time.value=t%10;look.glow.value=away?.95:.72+dusk*.3;cut.value=away?.78:.98
-    look.shade.value=.30+(away?.12:0)+dusk*.1+(h1?.14+.06*Math.sin(t*6):0)+(g.slow>0&&!shot?.12:0);look.warm.value=away?.35+dawn*.6:.6;look.sat.value=h1?.82:g.slow>0&&!shot?.8:1.07
+    look.rush.value=reduced?0:rush;look.time.value=t%10;look.glow.value=away?.95:.67+dusk*.17;cut.value=away?.78:.87
+    look.shade.value=.30+(away?.12:0)+dusk*.1+(h1?.14+.06*Math.sin(t*6):0)+(g.slow>0&&!shot?.12:0);look.warm.value=away?.35+dawn*.6:.47-dusk*.35;look.sat.value=h1?.82:g.slow>0&&!shot?.8:away?1.07:1
     look.fade.value=shot?.fade||0;look.veil.value.setHex(shot?.veil??0,T.LinearSRGBColorSpace)
     finish.render(scene,camera)
   }

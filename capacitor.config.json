@@ -1,0 +1,7 @@
+{
+  "appId": "com.anahad.veertemple",
+  "appName": "Veer",
+  "webDir": "dist",
+  "backgroundColor": "#051b24",
+  "ios": {"contentInset": "never"}
+}
