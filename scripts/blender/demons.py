@@ -1,5 +1,5 @@
 """Rakshasas from the shadow gates: a clawed imp, a mace bearing brute, a floating
-masked sorcerer and the crowned Shadow King. Each has its own silhouette."""
+masked sorcerer and the plumed Senapati. Each has its own silhouette."""
 import numpy as np, math
 from sculpt import *
 from rig import Rig
@@ -205,7 +205,7 @@ def king():
         p = 'chest'
         for i in range(4): ex.append((f'{n}{i}', p, (x*(1+.16*i),-.34-.12*i,3.10-.66*i), (x*(1.16+.16*i),-.46-.12*i,2.44-.66*i))); p = f'{n}{i}'
     ex += [marker('tip','handR',grip(J,2.3)(1.05+.24)), marker('palm','handL',(-1.92,.05,1.92))]
-    R = Rig('King', J, ex, 2.0); F = Figure('King'); hd = 'head'; SK, LO, BE = 0x5a4aa8, 0x241a58, 0x8a78d8; ARM, DK = 0x3c2350, 0x1c1030; RED = 0xc01c3c
+    R = Rig('King', J, ex, 2.0); F = Figure('King'); hd = 'head'; SK, LO, BE = 0x5a4aa8, 0x241a58, 0x8a78d8; ARM, DK = 0x254958, 0x10192e; RED = 0xc73121
     H = Clay().add(ball((0,.12,3.80), (.30,.29,.31))).add(ball((0,.24,3.62), (.255,.22,.18)), .12).add(ball((0,.30,3.50), (.13,.12,.09)), .1).both(lambda s: ball((s*.18,.30,3.68), (.09,.09,.07)), .08)
     H.both(lambda s: cone((s*.05,.40,3.88), (s*.26,.30,3.97), .05, .036), .06).add(cone((0,.40,3.84), (0,.475,3.69), .035, .05), .06)
     H.cut(ball((0,.45,3.56), (.15,.12,.032)), .03).both(lambda s: ball((s*.13,.44,3.80), (.09,.07,.055)), .06, cut=True)
@@ -213,7 +213,7 @@ def king():
     F.decal(H, [(-.13,3.568),(0,3.58),(.13,3.568),(.09,3.535),(0,3.528),(-.09,3.535)], 0x20081c, hd, .006, back=1.2)
     eyes(F, H, .128, 3.80, .072, .050, hd, tilt=.42, lift=.006, col=FIRE, core=0xffe27a)
     for s in (-1, 1):
-        horn(F, [(s*.24,.06,3.98),(s*.52,.0,4.10),(s*.74,.06,4.36),(s*.68,.22,4.70)], .118, hd, n=10, rings=5, col=0x5a3a4a, tip=0xffc46a)
+        horn(F, [(s*.24,.06,3.98),(s*.49,-.03,4.10),(s*.63,-.17,4.23),(s*.59,-.31,4.45)], .118, hd, n=10, rings=5, col=0x5a3a4a, tip=0xffc46a)
         F.lock([(s*.27,.08,3.74),(s*.46,.0,3.80),(s*.62,-.10,3.88)], .10, SK, hd, SATIN, face=A(0,1,0), flat=.3, tip=LO, taper=lambda u: np.interp(u,[0,.35,1],[.6,1,.03]))
         F.tube(circle_v((s*.40,.03,3.66), .062, (.2,1,0)), .014, SUN, hd, closed=True)
         fang(F, (s*.10,.44,3.545), (s*.12,.49,3.42), .034, hd); fang(F, (s*.155,.41,3.525), (s*.19,.44,3.63), .03, hd)
@@ -222,12 +222,22 @@ def king():
     for i in range(5): x = (i-2)*.07; F.lock([(x,.38-.3*abs(x),3.47),(x*1.2,.44-.3*abs(x),3.32),(x*.8,.42,3.12-.0+.5*abs(x))], .062, 0x120a1c, hd, SATIN, face=A(0,1,0), flat=.6, n=6, tip=0x4a2a5a)
     for i in range(13):
         a = (i-6)*.30; F.lock([(math.sin(a)*.27,.10-math.cos(a)*.24,3.92),(math.sin(a)*.38,.04-math.cos(a)*.34,3.55),(math.sin(a)*.46,-.02-math.cos(a)*.40,3.16)], .115, 0x120a1c, hd, SATIN, face=lambda p: p-A(0,.1,p[2]), flat=.35, n=6, seg=5, tip=0x4a2a5a)
-    n = 40  # crown
+    n = 40  # The Senapati's brass brow guard and swept horsehair crest
     ring = lambda z, r, dz=0: [A(math.sin(tau*j/n)*r, .10+math.cos(tau*j/n)*r*.97, z + dz*(1 if j % 5 == 0 else .15 if j % 5 in (1,4) else 0)*(1.5 if j == 0 else 1)) for j in range(n)]
-    F.sheet([ring(3.98,.30),ring(3.98,.335),ring(4.10,.335),ring(4.12,.35),ring(4.16,.35,.30)], lambda V: mix(rgb(GOLD), rgb(SUN), smooth(4.0,4.4,V[:,2])[:,None]), hd, METAL, wrap=True)
+    F.sheet([ring(3.98,.30),ring(3.98,.335),ring(4.10,.335),ring(4.12,.35),ring(4.18,.34,.05),ring(4.34,.23),ring(4.40,.035)], lambda V: mix(rgb(GOLD), rgb(SUN), smooth(4.0,4.4,V[:,2])[:,None]), hd, METAL, wrap=True)
     for z, r in ((3.985,.34),(4.12,.35)): F.tube(ring(z, r), .017, SUN, hd, closed=True, n=6)
     for j in range(8): a = tau*j/8; d = A(math.sin(a),math.cos(a),0); F.gem(A(0,.10,4.05)+d*(.345 if j else .345), (.05,.056,.03) if j else (.075,.10,.05), 0xff2a4a if j % 2 == 0 else 0x30d8ff, hd, facing=d, mat=(.35,.6), n=6)
-    F.clay(Clay().add(ball((0,.08,4.08), (.29,.28,.14))), RED, hd, h=.04, ratio=.5)
+    for s in (-1,1):
+        F.tube([(s*.26,.30,4.09),(s*.30,.26,3.89),(s*.31,.26,3.68),(s*.25,.36,3.60)], .034, GOLD, hd, n=7)
+        F.lock([(s*.12,.43,4.13),(s*.21,.33,4.30),(s*.18,.16,4.36),(s*.11,-.08,4.33)], .052, DK, hd, SATIN, flat=.48, face=A(0,1,0), n=6)
+    for i in range(-6,7):
+        v=i/6
+        points=[(v*.045,.10,4.36),(v*.096,.12-.03*v,4.57),
+                (v*.146,-.10,4.80-abs(v)*.12),(v*.21,-.50,4.68-abs(v)*.15),
+                (v*.23,-.78,4.25+v*.20),(v*.18,-.81,4.05+v*.18)]
+        F.lock(points,.062,0x8f1523 if i%2 else RED,hd,SATIN,flat=.63,face=A(1,0,0),n=6,seg=10,tip=0xf7883b)
+    F.tube([(0,.10,4.34),(0,.10,4.47)],.107,BRONZE,hd,n=12)
+    F.tube([(0,.10,4.42),(0,.10,4.46)],.114,SUN,hd,n=12)
     B = Clay().add(ball((0,.02,2.86), (.60,.38,.46))).add(ball((0,.04,2.36), (.42,.32,.36)), .18).add(ball((0,0,1.98), (.40,.31,.2)), .14).both(lambda s: ball((s*.25,.24,2.94), (.26,.15,.19)), .1).both(lambda s: ball((s*.62,-.02,3.12), (.22,.21,.2)), .16).add(cone((0,.02,3.1), (0,.10,3.5), .27, .19), .16)
     F.clay(B, shade(LO, SK, 1.9, 3.1, BE, (0,.35,2.45), (.2,.3,.35)), ('hips','spine','chest','neck'), h=.046, ratio=.6)
     P = Clay().add(ball((0,.03,2.90), (.625,.41,.43))).both(lambda s: ball((s*.25,.27,2.95), (.275,.165,.2)), .08); P.cut(block((0,0,3.34), (.9,.9,.17), .02), .04).cut(block((0,0,2.42), (.9,.9,.14), .02), .04)
@@ -266,7 +276,11 @@ def king():
         u = i/(rows-1); w = mix(.56,.98,u**.8); g.append([A(q*w, -.44-.30*u + .20*q*q*(1-u*.4) + .045*math.cos(q*9)*u, mix(3.24,.52,u) + .16*(abs(((q+1)*3.5) % 1 - .5)*2)*u**4) for q in np.linspace(-1,1,cols)])
     capes = tuple(e[0] for e in ex if e[0][:4] == 'cape')
     F.sheet(g, lambda V: mix(rgb(0x3a0a2e), rgb(0xa01838), smooth(3.2,.6,V[:,2])[:,None]*.8+.1), ('chest',)+capes, power=3)
-    F.tube(g[-1], .022, GOLD, capes, n=5); F.parts[-1]['power'] = 3
+    # Two insignia and a heavy woven edge follow the existing cape bones.
+    for row in (-1,-2):
+        F.tube(g[row],.022 if row==-1 else .012,GOLD,capes,n=5); F.parts[-1]['power']=3
+    for j in (2,4):
+        F.tube([g[j][2]-A(0,.025,0),g[j+2][9]-A(0,.025,0),g[j][16]-A(0,.025,0)],.034,SUN,('chest',)+capes,n=6); F.parts[-1]['power']=3
     for i in range(9): a = (i-4)*.34; q = A(math.sin(a)*.44, .02+math.cos(a)*.30, 3.30); F.clay(Clay().add(ball(q, (.10,.09,.07))), 0xf0dcc0 if i % 2 else 0xd8c0a8, 'chest', h=.034, ratio=.5)
     print('king mace tip', gada(F, J, 1.05, .30, 2.3, True) - A(*J['wrist']))
     return R, F

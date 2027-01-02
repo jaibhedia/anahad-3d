@@ -17,8 +17,7 @@ for(const row of effects){
   const ffmpeg=(args,input)=>execFileSync('ffmpeg',['-loglevel','error','-nostdin',...args],{input})
   const inputs=['-i',path]
   if(name==='grahanRoar'){
-    // The same throat as the Shadow King, doubled with the Eclipse's cracked
-    // low growl. Keep the bellow under the first half-second of the attack.
+    // Layer the commander's bellow under Grahan's low growl. Keep the bellow under the first half-second of the attack.
     inputs.push('-i',dir+'/kingRoar.mp3','-i',dir+'/bruteA.mp3','-filter_complex',
       '[0:a]aresample=32000,asetrate=19400,aresample=32000,atrim=end=1.8,afade=t=out:st=0.42:d=1.3,lowpass=f=350[low];'+
       '[1:a]aresample=32000,asetrate=22800,aresample=32000,highpass=f=70,adelay=120:all=1[throat];'+

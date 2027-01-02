@@ -3,14 +3,14 @@ import {lines} from '../../src/dialogue.js'
 import script from './dialogue.json' with {type:'json'}
 
 const chapters=[
-  ['The stolen light','theft promise route'],
+  ['The stolen light','theft shadow siege order route'],
   ['Forest Shrine','briar roots leaf'],
   ['Stone Courtyard','rampart standing shield'],
   ['Sun Pavilion','mirage truth sun'],
-  ['The Shadow King','challenge answer'],
+  ['The Senapati','challenge answer'],
   ['Eclipse Gate','armour gate found blade'],
   ['Grahan','island grahan defiance'],
-  ['Daybreak','shatter dawn warmth']
+  ['Daybreak','shatter dawn warmth homecoming']
 ]
 const chaptersIds=chapters.flatMap(([,ids])=>ids.split(' '))
 if(new Set(chaptersIds).size!==Object.keys(lines).length) throw Error('Incomplete dialogue')

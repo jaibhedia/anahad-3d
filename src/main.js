@@ -7,7 +7,8 @@ import {loadCast} from './characters.js'
 import {createScene} from './scene.js'
 import {CHARGE_TIME,enterRealm,living,newGame,practiceGame,restartAtCheckpoint,restore,snapshot,update,usePower} from './battle.js'
 import {distance,fields,rift,sites,treasures} from './journey.js'
-import {loadGame,saveGame,settings} from './settings.js'
+import credits from './credits.json' with {type:'json'}
+import {loadGame,saveGame,settings,remember} from './settings.js'
 import {buildUI} from './interface.js'
 import {buildCinema} from './cinema.js'
 
@@ -40,7 +41,7 @@ function power(index) {
 }
 const foeHeight={imp:1.9,brute:2.7,caster:2.5,king:3.6,grahan:4.2}
 let started=false,footfall=0,side=1,pulse=0
-const keep=()=>{if(started&&!game.won&&game.practice===null) saveGame(snapshot(game))}
+const keep=()=>{if(started&&!game.won&&game.practice===null) {saveGame(snapshot(game));remember(game)}}
 // Let the last blow and the fall play out before the screen changes.
 let finaleIn=0,downIn=0,riftIn=0
 function onEvent(type,value) {
@@ -68,9 +69,9 @@ function onEvent(type,value) {
       break
     case 'defeat':
       fx.defeat(value)
-      if(game.won&&game.practice===null) saveGame(null)
+      if(game.won&&game.practice===null) {remember(game);saveGame(null)}
       if(game.won) finaleIn=1.7
-      else if(value.boss) riftIn=2.2
+      else if(value.boss) {riftIn=2.2;keep()}
       break
     case 'cleared':
       fx.restore(sites[value],h,value)
@@ -93,7 +94,7 @@ function onEvent(type,value) {
     case 'orb':case 'fizzle':case 'pop':fx.pop(value);break
     case 'smash':fx.smash(value);if(value.ripple) {fx.ripple(value);cue('ripple',value)} break
     case 'lash':fx.lash(value);break
-    case 'roar':fx.roar(value);ui.notify(value.type==='grahan'?'Shadows answer his call!':'The King calls for help!',1300);break
+    case 'roar':fx.roar(value);ui.notify(value.type==='grahan'?'Shadows answer his call!':'The Senapati calls for reinforcements!',1300);break
     case 'rain':fx.rain(value);break
     case 'meteor':fx.meteor(value);break
     case 'ray':fx.ray(value);break
@@ -286,8 +287,17 @@ function score() {
   hold('portalloop',game.portal?.open&&!game.realm?Math.max(0,.46*(1-distance(h,rift)/24)):0)
 }
 async function start() {
-  await loadCast()
+  const label=loading.querySelector('small'),bar=loading.querySelector('progress')
+  loading.querySelector('p').textContent=[credits.studio,credits.client].filter(Boolean).join('   ·   ')
+  let loaded=0
+  const paint=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  await loadCast(()=>bar.value=++loaded)
+  label.textContent='Entering the valley'
+  await paint()
   scene=createScene(canvas,game)
+  bar.value=8
+  label.textContent='Lighting the temples'
+  await paint()
   function resetRun() {
     footfall=0;scene.reset();lastLock=lastEmpty=-5;finaleIn=downIn=riftIn=0;started=true
   }
@@ -307,7 +317,7 @@ async function start() {
       if(!reduced) canvas.animate([{opacity:.12},{opacity:1}],{duration:740,easing:'ease-out'})
     },
     celebrate:()=>{cue('unlock');keep();scene.reset();scene.fx.burst(game.hero,0xffcf19,40)},
-    restart(){ Object.assign(game,newGame(undefined,settings.level));resetRun();saveGame(null) },
+    restart(){ Object.assign(game,newGame(undefined,settings.level));resetRun();remember(game);saveGame(null) },
     revive(){ restartAtCheckpoint(game);scene.reset();finaleIn=downIn=riftIn=0;ui.notify('Back on the trail!',1100) }
   }
   ui=buildUI(game,actions)
@@ -318,6 +328,8 @@ async function start() {
   scene.render(game,0,0)
   ui.display(scene)
   cinema.splash()
+  bar.value=9
+  await paint()
   loading.remove()
   previous=performance.now()
   requestAnimationFrame(tick)

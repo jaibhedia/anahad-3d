@@ -300,6 +300,7 @@ export function cue(event,value) {
     case 'step':play(value.stone?'stepB':'stepA',value.run?.41:.30,vary(.91,1.11),0,value.side*.14,value.stone?.56:.14);break
     case 'treasure':play('coins',.6);play('right',.16,1.5);break
     case 'pickup':play('coins',.3,1.4);play(value.type==='heart'?'heal':'ready',.26,1.4);break
+    case 'bell':play('gong',.58,1.07);break
     case 'lesson':play('page',.65);play('gong',.12,2);break
     case 'right':play('right',.6);break
     case 'wrong':play('wrong',.45);break

@@ -8,7 +8,7 @@ export const sites = [
     question: 'Why did Hanuman bring back a mountain peak?',
     answers: ['To build a palace', 'To bring healing herbs', 'To hide a treasure'], correct: 1,
     hint: 'His friends were hurt. What would help them feel better?',
-    fact: 'The herbs growing on the mountain helped his friends.',
+    fact: 'In the Ramayana, Hanuman carried a mountain peak so the healers could find the right herbs.',
     source: 'https://www.metmuseum.org/art/collection/search/37988',
   },
   {
@@ -19,7 +19,7 @@ export const sites = [
     question: 'Which city is home to this stone chariot?',
     answers: ['Hampi', 'Jaipur', 'Delhi'], correct: 0,
     hint: 'Look at the title of the story again. The name starts with H.',
-    fact: 'You can still see the stone chariot in Hampi today.',
+    fact: 'Artisans at Hampi carved a shrine in the shape of a chariot, right down to its stone wheels.',
     source: 'https://whc.unesco.org/en/list/241/',
   },
   {
@@ -30,12 +30,12 @@ export const sites = [
     question: 'How many wheels did the builders carve?',
     answers: ['7 wheels', '12 wheels', '24 wheels'], correct: 2,
     hint: 'Each pair has two wheels. Add 12 and 12 together.',
-    fact: 'All 24 wheels belong to one giant stone chariot.',
+    fact: 'The Konark Sun Temple takes the form of Surya’s chariot, with 12 pairs of wheels.',
     source: 'https://whc.unesco.org/en/list/246/',
   },
 ]
 // Each field has its own entrance, return boundary and backdrop beyond the shrine.
-// The final threshold leads to the two forms of Grahan.
+// The last level leads past Grahan’s Senapati to the Eclipse Gate.
 export const fields = [
   {name:'Forest Shrine', chapter:'Level I', entry:{x:0,z:0}, north:-29, south:5,
     haze:0x547486, sky:0x93b6ff, sun:0xffb7ab, music:'valley', duel:'briar',
@@ -46,7 +46,7 @@ export const fields = [
   {name:'Sun Pavilion', chapter:'Level III', entry:{x:-1,z:-70}, north:-106, south:-66,
     haze:0x645a99, sky:0xaba8ff, sun:0xff9f93, music:'pavilion', duel:'mirage',
     relief:'The sun wheel turns again.'},
-  {name:'Sun Temple', chapter:'Finale', entry:{x:4,z:-109}, north:-146, south:-108,
+  {name:'Sun Temple', chapter:'Level IV', entry:{x:4,z:-109}, north:-146, south:-108,
     haze:0x634060, sky:0xc097dc, sun:0xff9058, music:'pavilion', duel:'king'},
 ]
 export const inField=(i,z)=>z>=fields[i].north&&z<=fields[i].south
@@ -78,7 +78,7 @@ export const trials = [
   }
 ]
 export const arena = {x:0,z:-132,name:'Sun Temple'}
-// The gate that opens when the King falls, and the lesson that wakes the Sun Blade.
+// The gate that opens when the Senapati falls, and the lesson that wakes the Sun Blade.
 export const rift = {
   x: 0, z: -141.2, name: 'Eclipse Gate', title: 'The shadow on the sun',
   subject: 'Indian astronomy • Aryabhata', symbol: 'eclipse', power: 'Sun Blade',
@@ -87,7 +87,7 @@ export const rift = {
   question: 'What makes a solar eclipse?',
   answers: ['The Sun goes out', 'The Moon blocks the Sun', 'A demon eats the Sun'], correct: 1,
   hint: 'Something passes between the Sun and the Earth. What moves around our planet?',
-  fact: 'The Sun never goes out. The Moon’s shadow soon moves on, and the light returns.',
+  fact: 'During a solar eclipse, the Moon passes between Earth and the Sun, casting a shadow on Earth.',
   source: 'https://mathshistory.st-andrews.ac.uk/Biographies/Aryabhata_I/',
 }
 // An island in the dark, far beyond the valley.

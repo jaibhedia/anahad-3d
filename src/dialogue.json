@@ -4,11 +4,6 @@
     "line": "The morning bells rang… but the sun never rose.",
     "seconds": 3.962
   },
-  "promise": {
-    "role": "Narrator",
-    "line": "The Shadow King stole the light. Three shrines hold the key.",
-    "seconds": 4.84
-  },
   "route": {
     "role": "Veer",
     "line": "Forest. Stone. Sun. I’ll wake them all.",
@@ -16,7 +11,7 @@
     "mouth": "001343ad95663555151000000000002566268f955300100000000000024567ef940022000000000000009ffff89ff900fffffda621100000000"
   },
   "challenge": {
-    "role": "The Shadow King",
+    "role": "Senapati",
     "line": "Three shrines alight. And still you stand in my shadow.",
     "seconds": 5.235
   },
@@ -27,7 +22,7 @@
     "mouth": "037bff3023ff94ffe88458843100000000019d423fadcaaa65fd97dfec800360000000"
   },
   "armour": {
-    "role": "The Shadow King",
+    "role": "Senapati",
     "line": "You broke my armour. Now face the eclipse.",
     "seconds": 4.367
   },
@@ -130,5 +125,25 @@
     "line": "One last step. For the valley.",
     "seconds": 3.083,
     "mouth": "0689dfffedcfc9d8875560644530c9720015110000000000000137ff7ff6cfca52311000000000"
+  },
+  "shadow": {
+    "role": "Narrator",
+    "line": "Grahan swallowed the sun. Our village was the first to fall.",
+    "seconds": 4.802
+  },
+  "siege": {
+    "role": "Narrator",
+    "line": "His army sealed the three shrines where we kept our knowledge.",
+    "seconds": 4.301
+  },
+  "order": {
+    "role": "Senapati",
+    "line": "One mortal child? My soldiers will finish this.",
+    "seconds": 4.553
+  },
+  "homecoming": {
+    "role": "Narrator",
+    "line": "The bells rang again. This time, every house lit a lamp for Veer.",
+    "seconds": 5.141
   }
 }

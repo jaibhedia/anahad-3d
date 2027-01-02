@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {rand,pick,group,box,gem,tube,beam,hoop,part,glow,batch,basic,fuse,PI,TAU} from './art.js'
 import {sites,treasures,fields,inField,pathX,ground,distance,clamp} from './journey.js'
+import {buildVillage} from './village.js'
 import {valleyAir} from './air.js'
 
 function skyAndHills(scene) {
@@ -466,6 +467,20 @@ export function buildWorld(scene,reduced,focusDepth) {
   const backdrops=sites.map((s,i)=>skyline(scene,s,i))
   for(const side of [-1,1]) for(let j=0;j<5;j++)
     obstacles.push({x:sites[1].x+side*10,z:sites[1].z+j*4.3,r:.64})
+  // A second layer of trees closes the forest beyond the walkable trail.
+  const village=buildVillage(scene,reduced),grove=group(scene)
+  for(const side of [-1,1]) {
+    for(let i=0;i<8;i++){
+      const z=7-i*4.8,x=side*rand(14.5,19)
+      tree(canopies,grove,x,ground(x,z),z,rand(1.25,1.9),i===5)
+      for(let j=0;j<5;j++){
+        const ray=x-side*rand(1,3)
+        beam(grove,0x584134,[ray,6,z+.45*j],[ray+.16,rand(.6,3.7),z+.45*j],.055,.022,5)
+      }
+    }
+    for(const x of [2,8,13])tree(canopies,grove,x*side,ground(x*side,22),22,1.5,x===8)
+  }
+  batch(grove)
   const air=valleyAir(scene,reduced,canopies,focusDepth)
   const trim=[]
   scene.traverse(o=>{if(o.userData.trim) trim.push(o.userData.trim)})
@@ -480,6 +495,7 @@ export function buildWorld(scene,reduced,focusDepth) {
     }
     dome.position.copy(camera.position)
     dome.material.uniforms.dusk.value=dusk
+    village(g.hero,t,dusk,camera)
     air(t,dusk)
     backdrops.forEach((set,i)=>set.visible=i===g.completed)
     jewels.forEach(({magic,jewel,aura,arch,symbol,sunDisc},i)=>{

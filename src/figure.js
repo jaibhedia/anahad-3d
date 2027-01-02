@@ -19,7 +19,7 @@ export function prop(name,material) {
   const root=new T.Group();root.add(o);o.position.copy(props[name].offset)
   return root
 }
-export async function loadCast() {
+export async function loadCast(ready=()=>{}) {
   const loader=new GLTFLoader()
   const extra=loader.loadAsync(propsUrl).then(({scene})=>scene.traverse(o=>{
     if(o.isMesh) props[o.name]={geometry:o.geometry,scale:o.scale.clone(),offset:o.position.clone().setX(0)}
@@ -37,9 +37,9 @@ export async function loadCast() {
       }
       clips[clip.name]={duration:clip.duration,tracks,hips}
     }
-    library[name]={scene,clips}
+    library[name]={scene,clips};ready()
   }))
-  await extra
+  await extra;ready()
 }
 const LOWER=/^(hips|thigh|shin|foot)/
 const CHAIN=/^(scarf[AB]|pony|cape[ABC]|tail)(\d)$/

@@ -97,7 +97,7 @@ const looks={
   king:{rim:0xff8a9a,rimPower:.7,stride:2.4,bar:5},
   grahan:{rim:0xffa040,rimPower:1.7,stride:0,bar:7},
 }
-const clipFor={roam:'idle',spawn:'spawn',hurt:'hurt',stun:'stun',dead:'death'}
+const clipFor={command:'command',roam:'idle',spawn:'spawn',hurt:'hurt',stun:'stun',dead:'death'}
 // A separate silhouette for each duel. Reuse the same instanced stones when
 // the character pool lends this body to a later encounter.
 function regalia(root,type,color) {

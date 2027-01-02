@@ -9,10 +9,6 @@
       "name": "The Storyteller – Professional Voice",
       "voice_id": "KpkcVNSAebGT2vy7uBUA"
     },
-    "The Shadow King": {
-      "name": "Zayn – Dark & Cinematic Villain Voice",
-      "voice_id": "mMdTuD2nnFiCH88UdXSb"
-    },
     "Grahan": {
       "name": "Ancient Beast - Monster and Villain",
       "voice_id": "C6J5avpvCt5D3XfSKeaC"
@@ -28,6 +24,10 @@
     "Mirage": {
       "name": "Juliet – Dark Villain Character",
       "voice_id": "Zcmn5ok6KSaf2Tikziif"
+    },
+    "Senapati": {
+      "name": "Zayn – Dark & Cinematic Villain Voice",
+      "voice_id": "mMdTuD2nnFiCH88UdXSb"
     }
   },
   "lines": {
@@ -37,13 +37,6 @@
       "line": "The morning bells rang… but the sun never rose.",
       "generation_id": "v0Qm1DDkEG8G1hZiarAG"
     },
-    "promise": {
-      "role": "Narrator",
-      "direction": "grave, building in strength",
-      "line": "The Shadow King stole the light. Three shrines hold the key.",
-      "take": 2,
-      "generation_id": "Xg64ysPfuBZtrOhGwHSd"
-    },
     "route": {
       "role": "Veer",
       "direction": "quiet determination",
@@ -51,7 +44,7 @@
       "generation_id": "1gBtosaSU555wLcSMAyW"
     },
     "challenge": {
-      "role": "The Shadow King",
+      "role": "Senapati",
       "direction": "deep voice, cold contempt",
       "line": "Three shrines alight. And still you stand in my shadow.",
       "generation_id": "sdadJYcgOGkQmx0raqbY"
@@ -64,7 +57,7 @@
       "generation_id": "mDrU3dmcYCpEB0ecrdHq"
     },
     "armour": {
-      "role": "The Shadow King",
+      "role": "Senapati",
       "direction": "deep voice, strained",
       "line": "You broke my armour. Now face the eclipse.",
       "generation_id": "CVcJkOFMD0BsVdwqfMhA"
@@ -179,6 +172,30 @@
       "direction": "solemn vow",
       "line": "One last step. For the valley.",
       "generation_id": "U8DlzWJebuet7sMjd58g"
+    },
+    "shadow": {
+      "role": "Narrator",
+      "direction": "quiet dread",
+      "line": "Grahan swallowed the sun. Our village was the first to fall.",
+      "generation_id": "IKsJAM5ZU7fZn1tJpj50"
+    },
+    "siege": {
+      "role": "Narrator",
+      "direction": "grave",
+      "line": "His army sealed the three shrines where we kept our knowledge.",
+      "generation_id": "V3E1eVfWP1VqiC2kfy6E"
+    },
+    "order": {
+      "role": "Senapati",
+      "direction": "scornful, commanding",
+      "line": "One mortal child? My soldiers will finish this.",
+      "generation_id": "XcRBPHZ3DewLiXD6sQOv"
+    },
+    "homecoming": {
+      "role": "Narrator",
+      "direction": "warmly, with relief",
+      "line": "The bells rang again. This time, every house lit a lamp for Veer.",
+      "generation_id": "1pWfgikI3o51SXjfj3mh"
     }
   }
 }

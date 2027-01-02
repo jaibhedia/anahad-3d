@@ -1,4 +1,5 @@
 import {arena,clamp,realm,rift,sites,trials} from './journey.js'
+import {amara} from './village.js'
 import {newGame} from './battle.js'
 import {lines,mouthAt,shotDuration} from './dialogue.js'
 import {cue} from './audio.js'
@@ -21,24 +22,35 @@ function ease(k) {
 const films={
   intro:[
     {
-      seconds:3.7, speaker:'Sun Temple Valley',voice:'theft',
-      camera:(u,k)=>({focus:arena,demons:[k>.35?act(king,'summon',(k-.35)*3.7):king('roam',k)],dusk:1,eye:[9-8*u,12-8*u,-111-12*u],look:[0,6-2.4*u,-142],fov:45}),
-      at:2.25,effect(scene) {cue('thunder');cue('roar',{type:'king'});scene.fx.thunder(boss);scene.fx.roar(boss)}
+      seconds:3.7,speaker:'Amara Village',voice:'theft',
+      camera:(u,k)=>({focus:amara,dusk:.16+.82*ease(k),eye:[-2.7+2*u,6.6-3.2*u,-2+5*u],look:[0,2,13.5],fov:51}),
+      at:.25,effect(){cue('bell')}
     },
     {
-      seconds:3.9,speaker:'The forest shrine',voice:'promise',
-      camera:u=>({focus:shrine,dusk:.78,demons:patrol(Math.PI),eye:[-1+5*u,3.1+1.5*u,-6-10*u],look:[3,2.45,-24],fov:46}),
-      at:2.6,effect(scene) {cue('unlock');scene.fx.burst(shrine,0xffed54,38,3);scene.fx.wave(shrine,0xffdf55,5)}
+      seconds:4.9,speaker:'The stolen sun',voice:'shadow',
+      camera:(u,k)=>({focus:amara,dusk:1,demons:[k<.23?grahan('spawn',k*5,{...amara,angle:0}):grahan('attack',(k-.23)*3.6,{...amara,angle:0,move:'summon'})],
+        eye:[2-2.7*u,1.6+.78*u,-1+2*u],look:[0,3.1,12],fov:52}),
+      at:1.55,effect(scene){cue('thunder');scene.fx.thunder(amara);scene.fx.wave(amara,0xb059e0,10)}
     },
     {
-      seconds:3.6,speaker:'Veer',voice:'route',
+      seconds:4.4,speaker:'The forest shrine',voice:'siege',
+      camera:u=>({focus:shrine,dusk:.88,demons:patrol(Math.PI),eye:[-1+5*u,3.1+1.5*u,-6-10*u],look:[3,2.45,-24],fov:46}),
+      at:2.6,effect(scene){cue('storm');scene.fx.burst(shrine,0xb44dff,38,3);scene.fx.wave(shrine,0xb44dff,5)}
+    },
+    {
+      seconds:4.6,speaker:'Senapati',voice:'order',title:['Senapati','Commander of Grahan’s army'],
+      camera:(u,k)=>({focus:arena,demons:[king('command',4.2*k)],dusk:1,fill:1.5,eye:[-3+4*u,1.3+.9*u,-122.8-3.6*u],look:[0,3.24,-136],fov:46}),
+      at:1.86,effect(){cue('switch')}
+    },
+    {
+      seconds:3.6,speaker:'Veer · Sadhak of Amara',voice:'route',
       camera:(u,k)=>({dusk:.52,fill:1.15,hero:{...hero,angle:2.58+.34*u,emote:'resolve',phase:k},eye:[-3+3.6*u,1.2+.48*u,4.8-u],look:[0,1.45,0],fov:42}),
       at:1.2,effect(scene) {cue('switch');scene.fx.wave(hero,0xffd257,3)}
     }
   ],
   battle:[
     {
-      seconds:3.6,speaker:'The Shadow King',voice:'challenge',title:['The Shadow King','Grahan · First form'],
+      seconds:3.6,speaker:'Senapati',voice:'challenge',title:['Senapati','Keeper of the Eclipse Gate'],
       camera:(u,k)=>({focus:arena,demons:[k>.12?act(king,'summon',(k-.12)*3.35):king()],dusk:1,eye:[-3+4*u,1.2+.45*u,-121.5-5*u],look:[0,2.75,-136],fov:46}),
       at:1.3,effect(scene) {cue('storm');cue('roar',{type:'king'});scene.fx.thunder(boss);scene.fx.roar(boss)}
     },
@@ -48,10 +60,10 @@ const films={
       at:.55,effect(scene) {cue('switch');scene.fx.burst({x:0,z:-125},0xffd81b,30)}
     }
   ],
-  // The armour breaks and reveals the way to the true form.
+  // The Senapati falls and the way to his master opens.
   rift:[
     {
-      seconds:3.4,speaker:'The Shadow King',voice:'armour',
+      seconds:3.4,speaker:'Senapati',voice:'armour',
       camera:(u,k)=>({focus:arena,demons:[k<.5?king('stun',k*3):king('dead',(k-.5)*3.4*1.25)],dusk:1,eye:[-3.4+3.4*u,1.5+1.1*u,-127.5+1.5*u],look:[0,2.2,-136],fov:44}),
       at:1.8,effect(scene) {cue('defeat',{type:'king',boss:true});scene.fx.burst(boss,0xb44dff,60,5)}
     },
@@ -73,7 +85,7 @@ const films={
       at:.2,effect() {cue('title')}
     },
     {
-      seconds:4.6,speaker:'Grahan',voice:'grahan',title:['Grahan','The Eclipse · Final form'],
+      seconds:4.6,speaker:'Grahan',voice:'grahan',title:['Grahan','Lord of the eclipse'],
       camera:(u,k)=>({realm:true,focus:realm,demons:[k<.34?grahan('spawn',k*4.6):act(grahan,'summon',(k-.34)*2.75)],eye:[realm.x-4.2+5.4*u,1.2+1.1*u,realm.z+4.6-1.2*u],look:[realm.x,3.2+.7*u,realm.z-6],fov:52,rush:k>.5&&k<.66?.6:0}),
       at:2.45,effect(scene) {cue('enrage');cue('title');scene.fx.roar({...boss,x:realm.x,z:realm.z-6});scene.fx.wave({x:realm.x,z:realm.z-6},0xffa040,15)}
     },
@@ -103,6 +115,15 @@ const films={
       at:1.7,effect(scene) {
         cue('unlock');scene.fx.wave(champion,0xffd257,9)
         for(const x of [-2.6,2.6]) scene.fx.burst({x,z:champion.z},0xffe24d,44,3)
+      }
+    },
+    {
+      seconds:5.2,speaker:'Amara Village',voice:'homecoming',
+      camera:(u,k)=>({focus:amara,hero:{...hero,z:7.5,angle:Math.PI},dusk:.6*(1-ease(k*2.6)),
+        eye:[-1.6+2.5*u,2.15+4.65*u,-.5-4*u],look:[0,1.4+.15*u,11],fov:52,fade:1-ease(k*5),veil:0xfff0cc}),
+      at:.42,effect(scene){
+        cue('bell');scene.fx.wave(amara,0xffdd72,11)
+        for(const x of [-2.8,2.8])scene.fx.burst({x,z:13},0xffc55e,42,4)
       }
     }
   ]
@@ -148,7 +169,7 @@ export const roster=[
   {id:'imp',name:'Imp',role:'Shadow scout',text:'Circles in packs, then leaps with both claws. Any clean cut interrupts the jump.',zoom:4.9,look:1.05},
   {id:'brute',name:'Brute',role:'Mace bearer',text:'Shrugs off light cuts. Step out of the red circle, then answer with a heavy blow.',zoom:7.6,look:1.45},
   {id:'caster',name:'Sorcerer',role:'Masked orb thrower',text:'Keeps its distance. Cut a shadow orb and it flies straight back to its owner.',zoom:6.4,look:1.4},
-  {id:'king',name:'The Shadow King',role:'Grahan’s armoured form',text:'Smashes, sweeps and charges. Hit him hard enough and he is dazed.',zoom:12.2,look:2.4},
+  {id:'king',name:'Senapati',role:'Commander of Grahan’s army',text:'Smashes, sweeps and charges. Hit him hard enough and he is dazed.',zoom:12.2,look:2.4},
   {id:'grahan',name:'Grahan',role:'The Eclipse',text:'Four arms, falling stars and a stolen sun. Dash through the ripples.',zoom:16.5,look:3.3},
   ...trials.map((w,i)=>({id:w.name,warden:w,name:w.name,role:'Warden of the '+sites[i].name,
     text:w.tactic,zoom:[6,9.3,8.5][i],look:[1.3,1.75,1.7][i]}))

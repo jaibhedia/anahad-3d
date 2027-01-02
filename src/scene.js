@@ -85,10 +85,13 @@ export function createScene(canvas,game) {
   }
   for(const [type,count] of [['imp',6],['brute',3],['caster',3],['king',1],['grahan',1]]) Array.from({length:count},()=>body(type)).forEach(b=>b.release())
   const projected=new T.Vector3(),lens=new T.Vector3(),pull=new T.Vector3()
+  const desired=new T.Vector3(),islandSun=new T.Vector3(-14,46,-26),valleySun=new T.Vector3(-30,40,-16)
+  const touch=matchMedia('(pointer:coarse)')
   let settled=false,wide=0
   let yaw=0,pitch=0,pxRatio=1
   function resize() {
-    pxRatio=Math.min(window.devicePixelRatio,1.45,Math.sqrt((low?395000:1750000)/(innerWidth*innerHeight)))
+    const pixels=low?395000:touch.matches?1500000:3686400
+    pxRatio=Math.min(window.devicePixelRatio,1.45,Math.sqrt(pixels/(innerWidth*innerHeight)))
     renderer.setPixelRatio(pxRatio)
     renderer.setSize(innerWidth,innerHeight,false)
     if(!low) finish.size(renderer.domElement.width,renderer.domElement.height)
@@ -151,7 +154,7 @@ export function createScene(canvas,game) {
       pull.set(0,0,0)
       for(const e of near) pull.x+=(e.x-h.x)/near.length,pull.z+=(e.z-h.z)/near.length
       pull.multiplyScalar(.2).clampLength(0,1.9)
-      if(!settled||lens.distanceTo(pull.clone().add(player.root.position))>9) {lens.copy(player.root.position).add(pull);settled=true}
+      if(!settled||lens.distanceTo(desired.copy(pull).add(player.root.position))>9) {lens.copy(player.root.position).add(pull);settled=true}
       const follow=1-Math.exp(-real*9)
       lens.x+=(h.x+pull.x-lens.x)*follow;lens.y+=(py-lens.y)*follow;lens.z+=(h.z+pull.z-lens.z)*follow
       wide+=((g.battle?1.5:Math.min(1,near.length/3))-wide)*(1-Math.exp(-real*2.5))
@@ -194,7 +197,7 @@ export function createScene(canvas,game) {
     }
     const target=sun.target.position
     target.set(Math.round(focus.x),0,Math.round(focus.z)-8)
-    sun.position.copy(target).add(away?new T.Vector3(-14,46,-26):new T.Vector3(-30,40,-16))
+    sun.position.copy(target).add(away?islandSun:valleySun)
     fill.intensity=shot?.fill??(away?shot?1.75:1.5:.59);fill.color.setHex(away?0xd8c8ff:0xffe2c4)
     fill.target.position.set(focus.x,1,focus.z);fill.position.copy(camera.position).y+=4
     camera.updateMatrixWorld()

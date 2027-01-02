@@ -10,9 +10,9 @@ const COMBO=['slash1','slash2','slash3','slash4']
 const TAU=Math.PI*2
 // How many demons each stretch of trail sends, how many fight at once, and who they are.
 export const encounters=[
-  {count:8,approach:[],alive:3,tokens:1,must:['caster'],mix:{imp:1}},
-  {count:11,approach:[[6,17]],alive:4,tokens:2,must:['brute','caster','caster'],mix:{imp:.72,caster:.16,brute:.12}},
-  {count:14,approach:[[9,19],[5,14]],alive:5,tokens:2,must:['brute','brute','caster','caster'],mix:{imp:.6,caster:.2,brute:.2}},
+  {count:8,approach:[],alive:3,tokens:1,must:[],mix:{imp:1}},
+  {count:11,approach:[[6,17]],alive:4,tokens:2,must:['brute','brute','brute'],mix:{imp:.78,brute:.22}},
+  {count:14,approach:[[9,19],[5,14]],alive:5,tokens:2,must:['brute','caster','caster','caster'],mix:{imp:.52,caster:.33,brute:.15}},
 ]
 // How the three difficulty levels bend the numbers.
 export const levels={

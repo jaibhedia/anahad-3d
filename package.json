@@ -7,6 +7,7 @@
     "build": "node scripts/standalone.mjs",
     "preview": "vite preview",
     "test": "node --test",
+    "test:layout": "node scripts/check-layout.mjs",
     "test:browser": "node preview.mjs",
     "cast": "blender -b --factory-startup -P scripts/blender/build.py && node scripts/pack-cast.mjs",
     "mobile": "node scripts/standalone.mjs --mobile",

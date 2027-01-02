@@ -1,6 +1,12 @@
 # Veer key art
 
-The four in-game paintings were made with the built-in image generation tool. The original game portrait, renders of the cast and scenes from the playable valley were the visual references. The JPEGs are landscape compositions with room at the left for live text and controls. Each result shares Veer’s costume, stance language and talwar with the cover.
+The four widescreen menu paintings were made with the built-in image generation tool. The original game portrait, renders of the cast and scenes from the playable valley were the visual references. The JPEGs are landscape compositions with room at the left for live text and controls. Each result shares Veer’s costume, stance language and talwar with the cover.
+
+## valley-map.jpg
+
+The square map uses a separate illustration. Coordinates and route curves for the four interactive destinations live in `src/campaign.js`. The image generation prompt follows.
+
+> A square, full-bleed original hand-painted overworld map for an Indian epic action adventure game. Aerial 3/4 birds-eye view at dusk, like a sumptuous artisan painted miniature viewed in perspective. Jewel-dark peacock green forest mass, ochre sandstone temples, a luminous turquoise river curls among cliffs, peach rim light on canopies, coral flowering trees, smoky indigo and lilac mountain ridge top, deep blue shadows. Four distinct landmarks connect on a serpentine route zigzagging UP the canvas. At lower left around 19% x 78% y, a tiny terracotta roof village with golden oil lamps at the edge of a very dense banyan forest. Up toward right middle around 65% x 64% y a pale stone chariot and ruined open column courtyard over a waterfall, a long bridge. Then on upper left around 30% x 39% y a circular golden sun-wheel pavilion surrounded by lotus pool. Finally upper right around 72% x 22% y an imposing sun temple citadel atop black spires under a thin glowing eclipsed sun and red embers. A slender natural ochre trail meanders between them. Waterfalls, sculptural silhouettes, little pagoda roofs and flag pennants. Quiet complexity, beautiful atmospheric depth, carved rock cliffs. Elegant graphic brushwork, exquisite painterly environmental concept art. Asymmetrical composition, organic shapes and intentional soft and sharp edges. No text, no symbols, no UI, no icons, no dotted lines, no markers, no people, no labels, no borders, no modern objects, no grid, no typography. Square.
 
 ## trail.jpg
 

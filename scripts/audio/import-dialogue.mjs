@@ -9,7 +9,7 @@ const ff=(args,input)=>execFileSync('ffmpeg',['-nostdin','-loglevel','error',...
 const read=(path,role)=>{
   // Keep the actor in front. A darker, delayed double gives the masked voices
   // weight on headphones and leaves the consonants intact on phone speakers.
-  const shadow={'The Shadow King':[.89,27,.27],Grahan:[.76,46,.51],Rampart:[.84,31,.32],Briar:[.91,19,.18]}[role]
+  const shadow={Senapati:[.89,27,.27],Grahan:[.76,46,.51],Rampart:[.84,31,.32],Briar:[.91,19,.18]}[role]
   const presence=role==='Veer'?'bass=g=1.6:f=190':role==='Narrator'?'bass=g=1:f=155':'bass=g=2:f=115'
   let filter='highpass=f=64,'+presence+',equalizer=f=2900:t=q:w=1.2:g=1.4,aresample=32000'
   if(shadow){

@@ -133,7 +133,7 @@ export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSa
         <div class="menu-buttons">
           ${primary(resumable?'Continue':'Begin Journey')}
           ${resumable?entry('new-game','New Game'):''}
-          ${entry('chapters','Level Select')}
+          ${entry('chapters','Valley Map')}
           ${entry('gallery','Characters')}
           ${entry('settings','Options')}
         </div>
@@ -188,12 +188,12 @@ export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSa
     if(won&&!training) saveBest({rank:grade,score:game.score,time:s.time})
     if(won) inProgress=false
     const count=training?encounters.slice(game.practice).reduce((n,e)=>n+e.count,0):totalDemons
-    const rows=[['Time',clockText(s.time)],['Best combo',s.combo],['Demons',game.defeated+' / '+count],['Coins',game.coins.size+' / '+(training?treasures.filter(p=>p.z<=fields[game.practice].south).length:treasures.length)],['Perfect dodges',s.perfect],['Hits taken',s.hurt]]
+    const rows=[['Time',clockText(s.time)],['Best combo',s.combo],count?['Demons',game.defeated+' / '+count]:['Bosses',(won?2:game.portal?1:0)+' / 2'],['Coins',game.coins.size+' / '+(training?treasures.filter(p=>p.z<=fields[game.practice].south).length:treasures.length)],['Perfect dodges',s.perfect],['Hits taken',s.hurt]]
     show(won?'win':'dead',`
       <main class="menu-pane results">
         ${crest}
-        <h1>${won?'Victory':'Rise Again'}</h1>
-        <div class="subtitle">${training?'Practice':won?'The valley is free':'The light endures'}</div>
+        <h1>${won?training?'Practice Complete':'Dharma Restored':'Rise Again'}</h1>
+        <div class="subtitle">${training?'Practice':won?'Amara sees the dawn':'The light endures'}</div>
         <div class="summary">
           ${won?`<div class="grade"><b>${grade}</b><span>Rank</span></div>`:''}
           <div class="total"><strong>${game.score.toLocaleString('en-IN')}</strong><span>Points</span></div>
@@ -201,10 +201,12 @@ export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSa
         <div class="tally">${(won?rows:rows.slice(1,4)).map(([label,n])=>`<div><b>${n}</b>${label}</div>`).join('')}</div>
         <p>${won?'Sadhak Lv. '+sadhakLevel(game)+' · '+levels[game.level].name+' · '+falls:game.realm?'Dash through the ripples. Strike while Grahan recovers.':'Your powers are safe. Dodge just before a strike to slow time.'}</p>
         <div class="menu-buttons">
+          ${won?'<div class="beta-end">Beta · More story and dialogue to come</div>'+entry('learnings','What you learned'):''}
           ${primary(won?'Play Again':game.realm?'Retry Eclipse':game.completed?'Retry Checkpoint':'Try Again')}
           ${entry('to-menu','Main Menu')}
         </div>
       </main>`)
+    if(won) $('#learnings').onclick=()=>ui.lessons()
     playMusic(won?'victory':'defeat')
     $('#play').onclick=()=>{cue('uiok');won?(training?train(game.practice):begin()):resume()}
     $('#to-menu').onclick=()=>{cue('uiback');home(!won)}
@@ -231,6 +233,7 @@ export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSa
     $('#skip').onclick=finishFilm
     const caption=$('#caption'),card=$('#title-card')
     film=filmPlayer(name,scene,reduced,(speaker,line,title,id,local)=>{
+      if(id==='order') playMusic('king')
       speak(id,lead-local)
       caption.innerHTML=`<div><b>${speaker}</b><span>${line}</span></div>`
       card.innerHTML=title?`<div><strong>${title[0]}</strong><span>${title[1]}</span></div>`:''

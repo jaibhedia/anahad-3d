@@ -4,7 +4,7 @@
 const rooms={
   Veer:[18,.8,.10,.14],Narrator:[44,1.9,.19,.30],
   Briar:[22,.95,.13,.18],Rampart:[28,1.4,.17,.24],Mirage:[54,2.1,.24,.4],
-  'The Shadow King':[42,1.95,.22,.4],Grahan:[51,2.6,.27,.5]
+  Senapati:[42,1.95,.22,.4],Grahan:[51,2.6,.27,.5]
 }
 export function space(mono,role,hz) {
   const [delay,decay,send,tail]=rooms[role]

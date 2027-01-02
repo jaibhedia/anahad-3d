@@ -85,6 +85,7 @@ try {
   assert.equal(await page.evaluate(()=>testAudio.audioStats.played.has('voice:challenge')),false)
   await page.locator('#chapters').click()
   await page.locator('[data-stage="0"]').click()
+  await page.locator('#travel').click()
   await advance(1)
   await played('music:valley')
   await page.keyboard.down('w')
@@ -156,7 +157,7 @@ try {
     assert.equal(await page.evaluate(()=>looping.size),0)
   }
   const shots=await page.evaluate(()=>testAudio.timeline())
-  assert.equal(new Set(shots.map(([id])=>id)).size,14)
+  assert.equal(new Set(shots.map(([id])=>id)).size,17)
   for(const [id,line] of shots)assert.equal(lines[id].line,line)
   for(const [i,reply] of ['roots','standing','truth'].entries()){
     await page.evaluate(i=>{
@@ -197,7 +198,7 @@ try {
     assert.equal(await page.locator('[data-name]').count(),Object.keys(lines).length)
     await page.locator('#all').click()
     await page.waitForFunction(()=>document.querySelector('audio').currentTime>0)
-    await page.locator('[data-name="promise"][aria-pressed=true]').waitFor({timeout:6500})
+    await page.locator('[data-name="shadow"][aria-pressed=true]').waitFor({timeout:6500})
     await page.locator('[data-name="grahan"]').click()
     await page.waitForFunction(()=>document.querySelector('audio').currentTime>0)
     console.log('Dialogue library played individually and in sequence.')

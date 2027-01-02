@@ -188,7 +188,7 @@ test('a checkpoint retry keeps points, coins and demons already beaten',()=>{
   Object.assign(g.hero,treasures[0]);run(g)
   assert.equal(g.score,30)
 })
-test('the King rushes, throws, calls for help and can be staggered',()=>{
+test('the Senapati rushes, throws, calls for help and can be staggered',()=>{
   const g=newGame(3),[log,emit]=recorder()
   g.completed=3;Object.assign(g.hero,{z:-119.5});run(g,idle,1,emit)
   assert.ok(g.battle);assert.equal(count(log,'battle'),1)
@@ -252,6 +252,7 @@ test('every Blender clip is as long as the rules expect',()=>{
     return Object.fromEntries(gltf.animations.map(a=>[a.name,Math.max(...a.samplers.map(s=>gltf.accessors[s.input].max[0]))]))
   }
   const near=(have,want,name)=>assert.ok(Math.abs(have-want)<.03,name+' '+have+' vs '+want)
+  near(clips('king').command,4.2,'Senapati command')
   const veer=clips('veer')
   for(const name of ['slash1','slash2','slash3','slash4','cut','slam','blast','dash','hurt','cast','death']) near(veer[name],HERO[name].time,name)
   for(const type of ['imp','brute','caster','king','grahan']) {

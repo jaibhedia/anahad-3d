@@ -3,7 +3,8 @@ import {corner} from './menuArt.js'
 import {sites,arena,rift,clamp,trials,fields} from './journey.js'
 import {cue,speak,stopDialogue} from './audio.js'
 import {lines,lead} from './dialogue.js'
-import {change,settings} from './settings.js'
+import {atlas,notebook} from './atlas.js'
+import {change,settings,history} from './settings.js'
 import {answer,approach,master,cooldown,sadhakLevel,lessonOf,remaining,CHARGE_TIME,MAX_ENERGY,SHIELD_TIME,BLAZE_TIME,HERO} from './battle.js'
 
 const $=selector=>document.querySelector(selector)
@@ -153,8 +154,8 @@ export function buildUI(game,actions) {
       $('#hints').hidden=!!(g.engaged||n)
       setText($('#sadhak'),'Lv. '+sadhakLevel(g))
       $('#map').classList.toggle('quest-ready',g.mastery.includes(1))
-      setText(title,warden?warden.warden.name:battle?boss.type==='grahan'?'Grahan, the Eclipse':'The Shadow King':n<3?['I','II','III'][n]+' · '+s.name:s.name)
-      setText(task,warden?warden.phase?['Dodge the rush','Dash through the ripple','Return the five orbs'][n]:['Dodge sideways','Leave the circle','Slash to return orbs'][n]:battle?boss.type==='grahan'?'Bring back the sun!':'Break Grahan’s armour':gate?h.radiant?'Step through the gate':'Read the shadow on the sun':n===3?'Challenge the Shadow King':forward?(left===1?'Approach the warden':'Advance to the shrine'):left?
+      setText(title,warden?warden.warden.name:battle?boss.type==='grahan'?'Grahan, the Eclipse':'Senapati':n<3?['I','II','III'][n]+' · '+s.name:s.name)
+      setText(task,warden?warden.phase?['Dodge the rush','Dash through the ripple','Return the five orbs'][n]:['Dodge sideways','Leave the circle','Slash to return orbs'][n]:battle?boss.type==='grahan'?'Bring back the sun!':'Break the commander’s armour':gate?h.radiant?'Step through the gate':'Read the shadow on the sun':n===3?'Challenge the Senapati':forward?(left===1?'Approach the warden':'Advance to the shrine'):left?
         left+(left===1?' demon left':' demons left'):'Walk to the glowing shrine')
       $('#attack').classList.toggle('radiant',h.radiant)
       progress.forEach((p,i)=>{
@@ -215,7 +216,10 @@ export function buildUI(game,actions) {
     }
   }
 
+  let crossing=false,returnTo
   function open(type,content,dismiss=true) {
+    returnTo=null
+    dialog.onkeydown=null
     kind=type
     quiet()
     hideCard()
@@ -226,11 +230,13 @@ export function buildUI(game,actions) {
     if(!dialog.open) dialog.showModal()
     dialog.scrollTop=0
     dialog.querySelector('.exit')?.addEventListener('click',close)
-    dialog.querySelector('.trial,.primary,.choice')?.focus({preventScroll:true})
+    dialog.querySelector('.primary,.choice')?.focus({preventScroll:true})
     dialog.scrollTop=0
   }
   function close() {
     quiet()
+    if(returnTo) return returnTo()
+    if(kind==='prize'&&!g.portal) return route()
     if(kind==='story'||kind==='quiz'||kind==='prize') {
       if(g.lesson) {
         g.lesson=false
@@ -239,7 +245,9 @@ export function buildUI(game,actions) {
         g.hero.x=s.x+3.65*dx/len;g.hero.z=s.z+3.65*dz/len
       }
     }
-    const next=kind==='prize'&&!g.portal
+    const next=crossing
+    crossing=false
+    dialog.onkeydown=null
     kind=''
     dialog.close()
     document.activeElement?.blur()
@@ -251,14 +259,16 @@ export function buildUI(game,actions) {
   const mainButton=text=>`<button class="primary">${text}${icon('arrow')}</button>`
   const medallion=(name,i)=>`<div class="seal p${i}">${icon(name)}</div>`
   function chapters(start) {
-    open('trials',heading('Practice','Level Select')+`
-      <div class="trials-list">${[...sites,{name:arena.name,symbol:rift.symbol,power:"All three powers"}].map((s,i)=>`<button class="trial" data-stage="${i}">
-        ${medallion(s.symbol,i)}<span><small>${fields[i].chapter} · ${trials[i]?.name||'Grahan'}</small>
-        <b>${s.name}</b>${s.power}</span>${icon('arrow')}</button>`).join('')}</div>
-      <p class="mini">Earlier powers are unlocked. Practice runs leave your saved journey untouched.</p>
-      ${mainButton('Back')}`)
-    for(const b of dialog.querySelectorAll('[data-stage]')) b.onclick=()=>{cue('uiok');close();start(+b.dataset.stage)}
-    $('.primary').onclick=close
+    const stage=Math.min(3,actions.saved()?.completed??history().count)
+    atlas({dialog,open,close,stage,practice:start,review:()=>lessons(()=>chapters(start),false)})
+  }
+  function route() {
+    crossing=true
+    atlas({dialog,open,close,stage:g.completed,advance:()=>lessons(route),training:g.practice!==null})
+  }
+  function lessons(back,training=g.practice!==null) {
+    notebook({dialog,open,close,back,training,game:g})
+    if(back) returnTo=back
   }
   function challenge(i) {
     const trial=trials[i],site=sites[i]
@@ -293,7 +303,7 @@ export function buildUI(game,actions) {
   function quiz() {
     const i=g.portal?3:g.completed,s=lessonOf(g)
     open('quiz',`
-      ${heading(i<3?'Level '+(i+1)+' of 3':'The last lesson',s.question)}
+      ${heading(i<3?'Level '+(i+1)+' of 4':'The last lesson',s.question)}
       <div class="options">${s.answers.map((a,k)=>`<button class="choice"><b>${'ABC'[k]}</b>${a}</button>`).join('')}</div>
       <p id="hint" role="status"></p>
       <button class="text-link" id="read">${book} Read the story again</button>`)
@@ -314,7 +324,7 @@ export function buildUI(game,actions) {
         <p>${s.fact}</p>
         <div class="reward-summary">${i<3?`Use ${s.power} <kbd>${i+1}</kbd><br>`:''}${s.effect}</div>
         ${i<3?`<p class="mini">${trials[i].goal}, then open the journal to earn level II.</p>`:''}
-        ${mainButton(i<2?'Next · '+sites[i+1].name:i===2?'Finale · Sun Temple':'Continue')}`)
+        ${mainButton(i<3?'Open valley map':'Continue')}`)
       speak(id)
       $('.primary').onclick=close
     })
@@ -333,7 +343,7 @@ export function buildUI(game,actions) {
       if(i<3) return i===g.completed?'Next stop':s.power
       if(g.realm) return 'Beyond the gate · Grahan'
       if(g.portal) return 'Eclipse Gate'
-      return g.battle?'Face the Shadow King':'Boss fight'
+      return g.battle?'Face the Senapati':'Boss fight'
     }
     open('journal',`
       ${heading('Veer · Sadhak Lv. '+sadhakLevel(g),g.practice===null?'Trail journal':'Practice journal')}
@@ -347,10 +357,11 @@ export function buildUI(game,actions) {
         ${locs.map((s,i)=>`<button class="entry" data-site="${i}" ${i>=g.completed?'disabled':''}><b>${i+1}. ${s.name}</b><span>${stopLabel(s,i)}</span></button>`).join('')}
         <div class="legend"><i></i> You are here</div></div>
       </div>
-      <div class="quests">${sites.map((s,i)=>i>=g.completed?'':`<button class="quest" data-quest="${i}" ${g.mastery[i]===1?'':'disabled'}>
+      <button class="text-link" id="open-atlas">Valley map</button><div class="quests">${sites.map((s,i)=>i>=g.completed?'':`<button class="quest" data-quest="${i}" ${g.mastery[i]===1?'':'disabled'}>
         ${icon(s.symbol)}<span><b>${s.power} ${g.mastery[i]===2?'II':'I'}</b>
         <small>${g.mastery[i]===2?'Mastered · '+cooldown(g,i)+'s cooldown':g.mastery[i]===1?trials[i].quest+' · Answer now':trials[i].goal+' to begin'}</small></span></button>`).join('')}</div>
       ${mainButton('Back to the trail')}`)
+    $('#open-atlas').onclick=()=>atlas({dialog,open,close,stage:g.completed,training:g.practice!==null,advance:map,exploring:true})
     for(const b of dialog.querySelectorAll('[data-quest]:enabled')) b.onclick=()=>challenge(+b.dataset.quest)
     dialog.querySelectorAll('.entry:enabled').forEach(b=>b.onclick=()=>lesson(Number(b.dataset.site),true))
     $('.primary').onclick=close
@@ -419,7 +430,7 @@ export function buildUI(game,actions) {
   }
   $('#pause').onclick=pause;$('#map').onclick=map
   powers.forEach((b,i)=>b.onclick=()=>{actions.power(i); b.blur()})
-  return {display,announce,hideCard,say,quiet,number,combo,lesson,chapters,pause,map,close,guide,options,confirmRestart,notify,
+  return {display,announce,hideCard,lessons,say,quiet,number,combo,lesson,chapters,pause,map,close,guide,options,confirmRestart,notify,
     lowPrana(){ if(!actions.reduced) $('.prana').animate([{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'none'}],{duration:90,iterations:3}) },
     hurt(){ $('#damage').animate([{opacity:1},{opacity:0}],{duration:480}) },
     get paused(){return dialog.open||Boolean(actions.screen())},
