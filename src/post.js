@@ -18,24 +18,30 @@ export function createFinish(renderer) {
     void main(){gl_FragColor=vec4((tap(vec2(-1,-1))+tap(vec2(1,-1))+tap(vec2(-1,1))+tap(vec2(1,1)))*.25,1.);}`,{map:null,texel:new T.Vector2(),cut:.95})
   const blur=pass(`uniform sampler2D map;uniform vec2 dir;varying vec2 vUv;
     void main(){vec3 c=texture2D(map,vUv).rgb*.227;c+=(texture2D(map,vUv+dir*1.385).rgb+texture2D(map,vUv-dir*1.385).rgb)*.316;c+=(texture2D(map,vUv+dir*3.231).rgb+texture2D(map,vUv-dir*3.231).rgb)*.0703;gl_FragColor=vec4(c,1.);}`,{map:null,dir:new T.Vector2()})
-  const join=pass(`uniform sampler2D map,b0,b1,b2,b3,b4;uniform float glow,rush,shade,warm,fade,time,aspect,sat;uniform vec3 veil;varying vec2 vUv;
+  const join=pass(`uniform sampler2D map,b0,b1,b2,b3,b4;uniform float glow,rush,shade,warm,fade,time,aspect,sat;uniform vec3 veil;uniform vec4 shock[3];varying vec2 vUv;
     float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
     void main(){
+      // Heavy blows push a ring of bent light across the frame.
+      vec2 at=vUv;float bend=0.;
+      for(int i=0;i<3;i++){if(shock[i].w<=0.)continue;vec2 d=(vUv-shock[i].xy)*vec2(aspect,1.);float l=length(d),off=(l-shock[i].z)/(.018+shock[i].z*.16),band=exp(-off*off)*shock[i].w;at-=d/max(l,.001)/vec2(aspect,1.)*band*.019;bend+=band;}
       vec2 p=vUv-.5;float r=length(p*vec2(aspect,1.)/max(1.,aspect*.8));vec3 c;
       if(rush>.002){ // radial smear with a trace of colour fringing
-        c=vec3(0.);float w=0.;for(int i=0;i<7;i++){float k=float(i)/6.*rush*.11*smoothstep(.05,.7,r);vec2 q=vUv-p*k;c+=vec3(texture2D(map,q+p*rush*.012).r,texture2D(map,q).g,texture2D(map,q-p*rush*.012).b);w+=1.;}c/=w;
-      }else c=texture2D(map,vUv).rgb;
+        c=vec3(0.);float w=0.;for(int i=0;i<7;i++){float k=float(i)/6.*rush*.11*smoothstep(.05,.7,r);vec2 q=at-p*k;c+=vec3(texture2D(map,q+p*rush*.012).r,texture2D(map,q).g,texture2D(map,q-p*rush*.012).b);w+=1.;}c/=w;
+      }else if(bend>.01){vec2 f=(at-vUv)*.12;c=vec3(texture2D(map,at+f).r,texture2D(map,at).g,texture2D(map,at-f).b);}
+      else c=texture2D(map,vUv).rgb;
       vec3 b=texture2D(b0,vUv).rgb*.32+texture2D(b1,vUv).rgb*.27+texture2D(b2,vUv).rgb*.22+texture2D(b3,vUv).rgb*.18+texture2D(b4,vUv).rgb*.16;
       c+=b*glow*(1.-.45*clamp(c,0.,1.));
       float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,sat);
       if(any(isnan(c)))c=texture2D(map,vUv+vec2(.0017,.0023)).rgb;
+      // Roll bright colour off gently so that fire stays orange instead of clipping to white.
+      vec3 over=max(c-.78,0.);c=min(c,.78)+.22*(1.-exp(-over/.30));
       c=clamp(c,0.,1.);c=mix(c,c*c*(3.-2.*c),.14); // a touch of contrast
       c*=mix(vec3(.97,.99,1.04),vec3(1.04,1.,.95),warm);
       c*=1.-shade*smoothstep(.32,1.02,r);
       c+=(hash(vUv*917.+fract(time))-.5)*.013;
       c=mix(c,veil,fade);
       gl_FragColor=vec4(c,1.);
-    }`,{map:null,b0:null,b1:null,b2:null,b3:null,b4:null,glow:.9,rush:0,shade:.32,warm:.6,fade:0,time:0,aspect:1,sat:1.06,veil:new T.Color(0,0,0)})
+    }`,{map:null,b0:null,b1:null,b2:null,b3:null,b4:null,glow:.9,rush:0,shade:.32,warm:.6,fade:0,time:0,aspect:1,sat:1.06,veil:new T.Color(0,0,0),shock:[0,1,2].map(()=>new T.Vector4())})
   function draw(material,to) {quad.material=material;renderer.setRenderTarget(to);renderer.render(scene,camera)}
   return {
     look:join.uniforms,cut:bright.uniforms.cut,

@@ -27,7 +27,6 @@ if(!onlyCombat) {
 await page.context().setOffline(true)
 await page.goto(pathToFileURL(resolve('dist/Veer.html')).href)
 await page.waitForSelector('#start')
-await page.waitForFunction(()=>document.querySelector('#backdrop img').naturalWidth>0)
 await page.waitForTimeout(660)
 await page.screenshot({path:join(out,'title.jpg'),quality:93})
 await page.keyboard.press('Enter')
@@ -37,8 +36,8 @@ await page.screenshot({path:join(out,'live-menu.jpg'),quality:93})
 await page.keyboard.press('Enter')
 await page.waitForSelector('#skip')
 await page.keyboard.press('Space')
-await page.waitForSelector('.portrait img')
-assert.ok(await page.evaluate(()=>document.querySelector('.portrait img').naturalWidth>0))
+await page.waitForSelector('#sadhak b')
+assert.equal(await page.locator('.heart:not(.lost)').count(),5)
 await page.screenshot({path:join(out,'offline.jpg'),quality:90})
 await page.keyboard.down('w')
 await page.keyboard.down('Space')
@@ -123,7 +122,6 @@ const shot=async name=>{
 }
 const click=selector=>page.locator(selector).click({timeout:4500})
 const checkMenu=async()=>{
-  await page.locator('#backdrop img').evaluate(img=>img.decode())
   assert.ok(await page.locator('#backdrop').isVisible())
   assert.ok(await page.locator('#screen').evaluate(el=>el.scrollHeight<=el.clientHeight && el.scrollWidth<=el.clientWidth),'Menu should fit the viewport')
 }
@@ -139,7 +137,9 @@ const path=async index=>page.evaluate(index=>{
    const to=foe||sites[index]||{x:0,z:g.realm?-420:-132},dx=to.x-g.hero.x,dz=to.z-g.hero.z,d=Math.hypot(dx,dz)||1
    // Slide sideways now and then so that trees and pillars never block the way.
    const side=i%240>200?1:0
-   stick.x=(dx+side*dz)/d*.95;stick.y=(dz-side*dx)/d*.95
+   // The stick is read relative to the camera, which turns to follow the fight.
+   const x=(dx+side*dz)/d*.95,z=(dz-side*dx)/d*.95,c=Math.cos(inspectGame.scene.yaw),s=Math.sin(inspectGame.scene.yaw)
+   stick.x=x*c-z*s;stick.y=x*s+z*c
    step(1/60,true)
  }
  stick.x=stick.y=0
@@ -297,9 +297,9 @@ try {
  assert.equal((await state())[0],'finale')
  await advance(1.14);await shot('finale')
  await advance(4.6);await shot('victory')
- await advance(5);await shot('light')
- await advance(5.6);await shot('homecoming')
- await advance(4);await shot('end')
+ await advance(8.6);await shot('light')
+ await advance(4.8);await shot('homecoming')
+ await advance(5);await shot('end')
  await checkMenu()
  assert.equal(await page.locator('.tally b').count(),6)
  assert.match(await page.locator('.grade b').textContent(),/^[SABC]$/)

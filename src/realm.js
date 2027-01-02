@@ -71,6 +71,9 @@ export function createRealm(scene) {
     float star(vec2 p,float s){vec2 i=floor(p*s),f=fract(p*s)-.5;float h=hash(i);vec2 o=vec2(hash(i+3.),hash(i+7.))-.5;return step(.93,h)*smoothstep(.10,.0,length(f-o*.7))*(.55+.45*sin(time*(1.+h*4.)+h*40.));}
     void main(){vec3 d=normalize(vP);vec2 uv=vec2(atan(d.x,-d.z)*1.4,d.y*2.2);
       float n=fbm(uv*1.7+vec2(time*.012,0.)),m=fbm(uv*3.4-vec2(time*.02,n*1.5));
+      // The angle jumps due south. Cross over to a flat projection before it gets there.
+      float south=smoothstep(.45,.9,d.z);vec2 flat_=vec2(d.x,d.y)*2.2+7.;
+      if(south>0.){n=mix(n,fbm(flat_*1.7+vec2(time*.012,0.)),south);m=mix(m,fbm(flat_*3.4),south);}
       vec3 c=mix(vec3(.035,.018,.10),vec3(.17,.07,.34),smoothstep(-.4,.5,d.y));c+=vec3(.42,.12,.62)*smoothstep(.45,.85,n)*.75+vec3(.12,.25,.62)*smoothstep(.55,.9,m)*.55;
       c=mix(c,c*vec3(1.9,.62,.55)+vec3(.12,.0,.02),fury*.8);
       vec2 q=vec2(d.x,d.y)/max(.05,-d.z);c+=vec3(1.,.95,.9)*(star(uv,17.)+star(uv+4.,31.)*.7)*(1.-dawn);
@@ -108,7 +111,9 @@ export function createRealm(scene) {
     if(i%6===2) {const ruin=prop('RuinB',paint);ruin.position.y=.42;ruin.scale.setScalar(.42);ruin.rotation.z=rand(-.25,.25);o.add(ruin)}
   }
   const dots=[];for(let i=0;i<700;i++) dots.push(rand(-28,28),rand(-3,14),rand(-30,20))
-  const motes=new T.Points(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(dots,3)),new T.PointsMaterial({color:0xffc070,size:.075,transparent:true,opacity:.85,depthWrite:false}));root.add(motes)
+  const round=document.createElement('canvas');round.width=round.height=32
+  const pen=round.getContext('2d'),soft=pen.createRadialGradient(16,16,0,16,16,16);soft.addColorStop(.25,'#fff');soft.addColorStop(1,'#fff0');pen.fillStyle=soft;pen.fillRect(0,0,32,32)
+  const motes=new T.Points(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(dots,3)),new T.PointsMaterial({color:0xffc070,map:new T.CanvasTexture(round),size:.095,transparent:true,opacity:.85,depthWrite:false}));root.add(motes)
   const back=new T.PointLight(0xff9a40,70,42,1.2);back.position.set(0,9,-16);root.add(back)
   let anger=0
   return {root,update(on,t,real,fury,dawn,camera) {

@@ -1,5 +1,5 @@
 import MOVES from './moves.json' with {type:'json'}
-import {arena,clamp,distance,fields,inField,pathX,realm,rift,sites,treasures,trials} from './journey.js'
+import {arena,clamp,confine,distance,fields,inField,pathX,realm,rift,sites,treasures,trials} from './journey.js'
 
 export {MOVES}
 export const HERO=MOVES.hero
@@ -52,7 +52,7 @@ function rollQueue(g,stage,count) {
   return list
 }
 const freshHero=()=>({x:0,z:0,angle:0,hp:5,inv:0,shield:0,regen:0,blaze:0,energy:MAX_ENERGY,cooldowns:[0,0,0],
-  act:null,combo:0,chain:0,radiant:false,buffer:null,charge:0,chargeBlocked:false,beam:null,held:0,recover:0,lunge:null,speed:0,walk:0})
+  act:null,combo:0,chain:0,focus:0,riposte:0,radiant:false,buffer:null,charge:0,chargeBlocked:false,beam:null,held:0,recover:0,lunge:null,speed:0,walk:0})
 const makeBoss=(id,type,x,z,level)=>Object.assign(makeEnemy({nextId:id,level},type,x,z),{state:'roam',turn:1})
 export function newGame(seed=Math.floor(Math.random()*2**31),level='hero') {
   const boss=makeBoss(0,'king',arena.x,arena.z-4,level)
@@ -86,7 +86,7 @@ const ring=g=>g.realm?realm:arena
 export const totalDemons=encounters.reduce((n,e)=>n+e.count,0)
 function makeEnemy(g,type,x,z) {
   const m=MOVES[type],hp=Math.round(m.hp*levels[g.level||'hero'].hp)
-  return {id:g.nextId++,type,boss:type==='king'||type==='grahan',x,z,angle:Math.PI,hp,max:hp,radius:m.radius,state:'spawn',t:0,vx:0,vz:0,
+  return {id:g.nextId++,type,boss:type==='king'||type==='grahan',x,z,angle:Math.PI,hp,max:hp,radius:m.radius,state:'spawn',t:0,vx:0,vz:0,y:0,vy:0,speech:0,
     wait:0,slot:0,turn:0,flash:0,poise:0,root:0,shieldHit:0,speed:0,walk:0,move:null,hitHero:false,mark:null,phase:0}
 }
 export const living=g=>g.enemies.filter(e=>e.hp>0)
@@ -116,7 +116,7 @@ function spawn(g,type,obstacles,emit,near) {
       const warden=trials[g.completed]
       const hp=Math.round(warden.hp*levels[g.level].hp)
       Object.assign(e,{warden,scale:1.36,hp,max:hp,radius:e.radius*1.22})
-      emit('warden',warden)
+      e.speech=3.6 // stands its ground to speak, until somebody hits it
     }
     Object.assign(e,{angle:heading(p,h),slot:between(g,0,TAU),wait:between(g,.1,.9),turn:random(g)<.5?-1:1})
     g.enemies.push(e)
@@ -154,10 +154,12 @@ function direct(g,dt,obstacles,emit) {
 }
 
 // ------------------------------------------------------------------ harm
-function knock(e,angle,power) {
+function knock(e,angle,power,lift=false) {
   const k=e.boss?.12:e.warden?.26:e.type==='brute'?.45:1
   e.vx=-Math.sin(angle)*power*4.6*k
   e.vz=-Math.cos(angle)*power*4.6*k
+  // Heavy blows lift the lighter demons off their feet.
+  if(lift&&k===1) e.vy=Math.max(e.vy,4.2+power*.45)
 }
 export function harm(g,e,amount,emit,{angle=0,push=0,heavy=false,source='sword',stop=0}={}) {
   if(e.hp<=0) return
@@ -167,13 +169,14 @@ export function harm(g,e,amount,emit,{angle=0,push=0,heavy=false,source='sword',
   const damage=Math.max(1,Math.round(amount*between(g,.92,1.08)))
   e.hp=Math.max(0,e.hp-damage)
   e.flash=1
+  e.speech=0
   e.poise+=damage
   g.combo++;g.comboTime=2.3
   g.stats.combo=Math.max(g.stats.combo,g.combo)
   g.stop=Math.max(g.stop,stop)
   if(source==='sword') h.energy=Math.min(MAX_ENERGY,h.energy+6)
   emit('hit',{e,damage,heavy:heavy||damage>=28,source,angle,x:e.x,z:e.z})
-  if(!e.hp) return fell(g,e,angle,push,emit)
+  if(!e.hp) return fell(g,e,angle,push,emit,heavy)
   if(e.boss) {
     if(e.poise>(e.type==='king'?210:300)&&e.state!=='stun') {
       Object.assign(e,{state:'stun',t:0,stun:2.4,poise:0,mark:null,move:null})
@@ -190,14 +193,14 @@ export function harm(g,e,amount,emit,{angle=0,push=0,heavy=false,source='sword',
     }
     return
   }
-  knock(e,angle,push)
+  knock(e,angle,push,heavy)
   // Brutes shrug off light cuts. Heavy blows, or enough cuts in a row, break their swing.
   const flinch=e.type!=='brute'||heavy||e.poise>42
   if(flinch&&e.state!=='stun') Object.assign(e,{state:'hurt',t:0,poise:0,mark:null,wait:between(g,.35,1)})
 }
-function fell(g,e,angle,push,emit) {
+function fell(g,e,angle,push,emit,heavy) {
   Object.assign(e,{state:'dead',t:0,mark:null,angle:wrap(angle+Math.PI)})
-  knock(e,angle,Math.max(2.4,push*1.15))
+  knock(e,angle,Math.max(2.4,push*1.15),heavy)
   g.score+=MOVES[e.type].score
   if(e.boss) {
     if(e.type==='grahan') g.won=true
@@ -230,6 +233,7 @@ function perfect(g,emit) {
   g.slow=.55
   g.stats.perfect++
   h.energy=Math.min(MAX_ENERGY,h.energy+30)
+  h.riposte=1.5 // the next swing is a finisher
   emit('perfect',{x:h.x,z:h.z})
 }
 const threatened=g=>g.meteors.some(m=>m.time-m.t<.26&&distance(m,g.hero)<m.r+.2)||g.orbs.some(o=>!o.friendly&&distance(o,g.hero)<1.9)||g.enemies.some(e=>{
@@ -277,9 +281,11 @@ function aim(g,input,range,cone=Math.PI) {
   for(const e of within(g,h,range)) {
     const off=Math.abs(wrap(heading(h,e)-want))
     if(off>cone) continue
-    const s=distance(h,e)-e.radius+off*2.1
+    // Stay on the demon already being fought unless the stick clearly picks another.
+    const s=distance(h,e)-e.radius+off*2.1-(e.id===h.focus?1.1:0)
     if(s<score) {score=s;best=e}
   }
+  if(best) h.focus=best.id
   return {target:best,want}
 }
 function begin(h,name,extra) {h.act={name,t:0,hit:new Set(),fired:false,...extra};h.buffer=null;return h.act}
@@ -289,10 +295,11 @@ function step(h,target,time,keep,most,idle) {
   h.lunge={x:-Math.sin(h.angle)*gap/time,z:-Math.cos(h.angle)*gap/time,t:0,time}
 }
 function slash(g,input,emit) {
-  const h=g.hero,name=COMBO[h.chain>0?h.combo:0],m=HERO[name]
+  const h=g.hero,name=h.riposte>0?'slash4':COMBO[h.chain>0?h.combo:0],m=HERO[name]
   const {target,want}=aim(g,input,name==='slash4'?6.2:5.4)
   h.angle=target?heading(h,target):want
-  begin(h,name)
+  begin(h,name,{riposte:h.riposte>0})
+  h.riposte=0
   step(h,target,m.contact,name==='slash4'?1.5:1.05,name==='slash4'?5:4.2,name==='slash4'?1.6:.7)
   h.combo=(COMBO.indexOf(name)+1)%COMBO.length
   h.chain=m.time+.4
@@ -403,7 +410,7 @@ function perform(g,dt,emit) {
         const at=heading(h,e),d=distance(h,e)-e.radius
         if(!landing&&d>.35&&Math.abs(wrap(at-h.angle))>m.arc) continue
         a.hit.add(e)
-        const falloff=a.name==='slam'?(d<3.4?1:.62):a.name==='cut'?.65+.35*a.power:1
+        const falloff=a.name==='slam'?(d<3.4?1:.62):a.name==='cut'?.65+.35*a.power:a.riposte?1.5:1
         harm(g,e,m.damage*falloff,emit,{angle:at,push:m.push*(a.name==='slam'?1.15-d*.07:1),heavy:m.damage>=30,stop:m.stop})
         if(a.name==='slam'&&e.hp>0&&!e.boss) Object.assign(e,{state:'stun',t:0,stun:1.3})
       }
@@ -452,7 +459,7 @@ function channel(g,input,dt,emit) {
 export function usePower(g,i,emit) {
   const h=g.hero
   if(h.hp<=0||g.won) return
-  if(i>=g.completed) return emit('message','Learn at the '+sites[i].name+' to unlock this power.')
+  if(i>=g.completed) return emit('message','Unlocks at the '+sites[i].name)
   if(h.cooldowns[i]>0) return emit('message',sites[i].power+' ready in '+Math.ceil(h.cooldowns[i])+'s')
   if(h.act?.name==='slam'||h.act?.name==='cast') return
   Object.assign(h,{charge:0,beam:null,lunge:null})
@@ -497,6 +504,11 @@ function think(g,e,dt) {
   const h=g.hero,d=distance(e,h),m=MOVES[e.type]
   const plan=g.battle?{tokens:2}:encounters[g.completed]||encounters[2],tokens=plan.tokens+levels[g.level].tokens
   const busy=g.enemies.filter(o=>o!==e&&o.hp>0&&o.state==='attack'&&o.type!=='caster').length
+  if(e.speech>0) {
+    e.speech-=dt;e.speed*=Math.exp(-dt*9)
+    e.angle+=wrap(heading(e,h)-e.angle)*Math.min(1,dt*9)
+    return
+  }
   let goal=h,speed=m.speed,near=0
   if(e.warden) speed*=e.type==='imp'?(e.phase?1.72:1.38):1.12
   e.slot+=e.turn*dt*(e.type==='caster'?.32:.5)
@@ -633,8 +645,13 @@ function fight(g,e,dt,emit) {
     g.attackGap=Math.max(g.attackGap,between(g,.15,.55))
   }
 }
+function airborne(e,dt) {
+  if(!e.y&&!e.vy) return
+  e.y+=e.vy*dt;e.vy-=24*dt
+  if(e.y<=0) e.y=e.vy=0
+}
 function updateEnemy(g,e,dt,obstacles,emit) {
-  const h=g.hero,m=MOVES[e.type]
+  const h=g.hero,m=MOVES[e.type],from={x:e.x,z:e.z}
   e.t+=dt
   e.flash=Math.max(0,e.flash-dt*7)
   e.wait=Math.max(0,e.wait-dt)
@@ -643,8 +660,10 @@ function updateEnemy(g,e,dt,obstacles,emit) {
   e.root=Math.max(0,e.root-dt)
   e.x+=e.vx*dt;e.z+=e.vz*dt
   const drag=Math.exp(-dt*(e.state==='dead'?4:7.5));e.vx*=drag;e.vz*=drag
-  if(e.state==='dead') return
-  if(e.state==='spawn') {if(e.t>=m.spawn) e.state='roam'}
+  airborne(e,dt)
+  const hold=p=>g.battle?inside(p,ring(g),13.2):confine(p,g.completed)
+  if(e.state==='dead') {hold(e);return}
+  if(e.state==='spawn') {if(e.t>=m.spawn) {e.state='roam';if(e.warden) emit('warden',e.warden)}}
   else if(e.state==='hurt') {if(e.t>=m.hurt) e.state='roam'}
   else if(e.state==='stun') {if(e.t>=e.stun) {e.state='roam';e.wait=Math.max(e.wait,.3)}}
   else if(e.state==='attack') fight(g,e,dt,emit)
@@ -665,11 +684,10 @@ function updateEnemy(g,e,dt,obstacles,emit) {
     if(d>0&&d<gap) {const k=Math.min(dt*5,(gap-d)*.5)*(e.boss?.1:1)/d;e.x+=(e.x-o.x)*k;e.z+=(e.z-o.z)*k}
   }
   const d=distance(e,h),gap=e.radius+.42
-  if(d>0&&d<gap&&e.state!=='attack') {e.x+=(e.x-h.x)/d*(gap-d);e.z+=(e.z-h.z)/d*(gap-d)}
-  if(g.battle) inside(e,ring(g),13.2)
-  else {
-    blocked(e,obstacles,e.radius*.8)
-    e.x=clamp(e.x,-24,24);e.z=clamp(e.z,fields[g.completed].north,fields[g.completed].south)
+  // Ease bodies apart. A demon pinned against the verge gives way instead of trembling there.
+  if(d>0&&d<gap&&e.state!=='attack') {const k=(gap-d)*Math.min(1,dt*14)/d;e.x+=(e.x-h.x)*k;e.z+=(e.z-h.z)*k}
+  settle(e,from,g.battle?[]:obstacles,e.radius*.8,hold)
+  if(!g.battle) {
     // Demons left far behind slip through the shadows and catch up.
     if(!e.warden&&distance(e,h)>25&&e.state==='roam') {
       g.queue.unshift(e.type);g.gap=Math.min(g.gap,.8)
@@ -757,12 +775,21 @@ function blocked(p,obstacles,pad) {
     }
   }
 }
+const overlap=(p,obstacles,pad)=>obstacles.reduce((most,o)=>Math.max(most,o.r+pad-distance(o,p)),0)
+// Rocks push one way and the edge of the clearing pushes back. Let them agree over a few
+// passes, and where no spot satisfies both simply stay put rather than flicker between them.
+function settle(p,from,obstacles,pad,hold) {
+  const near=obstacles.filter(o=>Math.abs(o.x-p.x)<o.r+2&&Math.abs(o.z-p.z)<o.r+2)
+  for(let i=0;i<4;i++) {blocked(p,near,pad);hold(p)}
+  const left=overlap(p,near,pad)
+  if(left>.02&&overlap(from,near,pad)<=left) {p.x=from.x;p.z=from.z;hold(p)}
+}
 function inside(p,c,limit) {
   const d=distance(p,c)
   if(d>limit) {p.x=c.x+(p.x-c.x)*limit/d;p.z=c.z+(p.z-c.z)*limit/d}
 }
 function travel(g,input,dt,obstacles,emit) {
-  const h=g.hero,name=h.act?.name,push=Math.hypot(input.x,input.z)
+  const h=g.hero,name=h.act?.name,push=Math.hypot(input.x,input.z),from={x:h.x,z:h.z}
   const settling=h.act&&h.act.t>(HERO[name].chain??HERO[name].contact??0)
   let speed=8.2
   if(h.charge) speed=3.1
@@ -787,18 +814,14 @@ function travel(g,input,dt,obstacles,emit) {
     if(!h.act&&!h.beam&&!h.charge) h.angle+=wrap(Math.atan2(-input.x,-input.z)-h.angle)*Math.min(1,dt*18)
   }
   h.walk+=h.speed*dt
-  blocked(h,obstacles,.38)
   if(!['slam','cut','dash'].includes(name)) for(const e of g.enemies) {
     if(e.hp<=0||e.state==='spawn') continue
     const d=distance(h,e),gap=e.radius+.38
     if(d>0&&d<gap&&(e.boss||e.type==='brute')) {h.x+=(h.x-e.x)/d*(gap-d);h.z+=(h.z-e.z)/d*(gap-d)}
   }
-  if(g.realm) {inside(h,realm,13.9);return}
-  const field=fields[g.completed]
-  if(h.z<field.north&&g.completed<3) emit('locked')
-  h.x=clamp(h.x,-24,24);h.z=clamp(h.z,field.north,field.south)
-  if(g.battle) inside(h,arena,13.6)
-  if(g.completed===3&&!g.battle&&g.portal&&h.z<-119) inside(h,arena,13.6)
+  if(h.z<fields[g.completed].north&&g.completed<3) emit('locked')
+  const circle=g.battle||g.portal&&h.z<-119
+  settle(h,from,g.realm?[]:obstacles,.38,p=>g.realm?inside(p,realm,13.9):circle?inside(p,arena,13.6):confine(p,g.completed,.4))
 }
 function collect(g,dt,emit) {
   const h=g.hero
@@ -837,10 +860,11 @@ export function update(g,real,input,obstacles,emit) {
       e.flash=Math.max(0,e.flash-dt*7)
       e.t+=dt
       if(e.state==='dead') {e.x+=e.vx*dt;e.z+=e.vz*dt;e.vx*=.93;e.vz*=.93}
+      airborne(e,dt)
     }
     return
   }
-  for(const k of ['inv','shield','recover','chain','blaze']) h[k]=Math.max(0,h[k]-dt)
+  for(const k of ['inv','shield','recover','chain','blaze','riposte']) h[k]=Math.max(0,h[k]-dt)
   if(h.regen>0) {
     const left=Math.max(0,h.regen-dt)
     if(Math.ceil(left/2)<Math.ceil(h.regen/2)) h.hp=Math.min(5,h.hp+1)

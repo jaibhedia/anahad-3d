@@ -46,19 +46,19 @@ export class SwordTrail {
     this.material=shader(`
       uniform float power,hot,time;varying vec2 vUv;
       void main(){
-        float age=clamp(vUv.x,0.,1.),r=clamp(vUv.y,0.,1.);
-        float grain=noise(vec2(age*3.+time*2.,r*24.))*.7+noise(vec2(age*9.,r*60.))*.3;
-        float body=pow(age,1.35)*smoothstep(.02,.55,r)*(.35+.9*grain);
-        float rim=smoothstep(.84,.95,r)*(1.-smoothstep(.97,1.,r))*pow(age,.6);
-        float front=smoothstep(.86,1.,age)*smoothstep(.12,.4,r)*(1.-smoothstep(.95,1.,r));
-        // Two finer cuts peel away from the bright edge as the swing fades.
-        float split=1.-age,edge=abs(r-(.82-.18*split*split));
-        float thread=(1.-smoothstep(.008,.032,edge))+.7*(1.-smoothstep(.005,.022,abs(r-.72+.38*split)));
-        thread*=smoothstep(.0,.25,age)*(1.-smoothstep(.7,1.,age));
-        vec3 cool=mix(vec3(.05,.42,1.),vec3(.45,.95,1.),r),warm=mix(vec3(1.,.25,.02),vec3(1.,.83,.25),r);
-        vec3 c=mix(cool,warm,hot)*(body*1.25+rim*.6+thread*.5)+vec3(1.)*(rim*.95+front*.85+body*grain*.35+thread*.45);
-        float a=clamp(body*1.1+rim+front+thread,0.,1.)*power;
-        gl_FragColor=vec4(c*power,a*.62);
+        float age=clamp(vUv.x,0.,1.),r=clamp(vUv.y,0.,1.),old=1.-age;
+        // Filaments drawn out along the arc, torn apart from the tail forwards.
+        float fine=noise(vec2(age*2.2+time*1.4,r*46.)),broad=noise(vec2(age*3.4-time*2.,r*11.+4.));
+        float torn=smoothstep(old*1.02-.12,old*1.02+.30,fine*.55+broad*.45);
+        float body=pow(age,1.9)*smoothstep(.10,.74,r)*smoothstep(1.,.90,r)*torn*(.30+.85*fine);
+        float rim=(1.-smoothstep(.0,.030+.020*age,abs(r-.935)))*pow(age,.85)*mix(torn,1.,age);
+        float front=smoothstep(.93,1.,age)*smoothstep(.20,.60,r)*(1.-smoothstep(.93,.99,r));
+        float thread=(1.-smoothstep(.0,.012,abs(r-(.80-.16*old*old))))*smoothstep(.1,.5,age)*torn;
+        vec3 cool=mix(vec3(.03,.24,.62),vec3(.42,.86,1.),r*r),warm=mix(vec3(.85,.13,.01),vec3(1.,.66,.18),r*r);
+        vec3 tone=mix(cool,warm,hot),core=mix(vec3(.88,.97,1.),vec3(1.,.95,.78),hot);
+        vec3 c=tone*(body*1.35+rim*.55+thread*.35)+core*(rim*age*.85+front*.55+thread*.30);
+        float a=clamp(body*.85+rim*.8+front*.6+thread*.4,0.,1.)*power;
+        gl_FragColor=vec4(c*power,a*.50);
       }`,{power:0,hot:0,time:0})
     this.mesh=new T.Mesh(geo,this.material)
     this.mesh.frustumCulled=false;this.mesh.renderOrder=8;this.mesh.visible=false
@@ -68,7 +68,7 @@ export class SwordTrail {
     const start=move?.contact-.045,stop=move?.end+.03
     this.mesh.visible=!!path&&act.t>start&&act.t<stop+.13
     if(!this.mesh.visible) return
-    const head=Math.min(act.t,stop),length=act.name==='slash3'?.13:act.name==='slam'?.15:.085
+    const head=Math.min(act.t,stop),length=act.name==='slash3'?.15:act.name==='slam'?.16:.105
     const tail=Math.max(start,head-length+Math.max(0,act.t-stop)*.55)
     const p=this.mesh.geometry.attributes.position,{points,rate,count}=path,n=this.columns
     for(let i=0;i<=n;i++) {
@@ -152,6 +152,43 @@ class Sparks {
   clear() {this.life.fill(0);for(let i=0;i<this.max;i++) this.look.array[i*4+2]=0;this.look.needsUpdate=true}
 }
 
+// ------------------------------------------------------------------ rock thrown up by heavy blows
+class Rubble {
+  constructor(scene,max=96) {
+    this.max=max;this.next=0
+    this.mesh=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),new T.MeshLambertMaterial({color:0xffffff,flatShading:true}),max)
+    this.mesh.castShadow=true;this.mesh.frustumCulled=false;this.mesh.visible=false
+    this.bits=Array.from({length:max},(_,i)=>{
+      this.mesh.setColorAt(i,new T.Color([0x9a6a4c,0x7d5644,0xb98a64][i%3]))
+      return {life:0,span:1,size:0,p:new T.Vector3(),v:new T.Vector3(),axis:new T.Vector3(1,0,0),angle:0,spin:0,shape:new T.Vector3(1,1,1)}
+    })
+    this.place=new T.Object3D();scene.add(this.mesh)
+  }
+  burst(p,count,force) {
+    for(let i=0;i<count;i++) {
+      const b=this.bits[this.next++%this.max],a=rand(0,TAU),out=rand(.25,1)*force
+      b.p.set(p.x+Math.cos(a)*.5,ground(p.x,p.z)+.1,p.z+Math.sin(a)*.5);b.v.set(Math.cos(a)*out*.62,rand(.45,1)*force,Math.sin(a)*out*.62)
+      b.axis.set(rand(-1,1),rand(-1,1),rand(-1,1)).normalize();b.spin=rand(4,16);b.size=rand(.05,.17)*Math.min(1.25,force/6);b.shape.set(1,rand(.5,.9),rand(.6,1.1));b.life=b.span=rand(.9,1.7)
+    }
+  }
+  update(dt) {
+    let any=false
+    const o=this.place
+    for(let i=0;i<this.max;i++) {
+      const b=this.bits[i]
+      if(b.life>0) {
+        any=true;b.life-=dt;b.v.y-=21*dt;b.p.addScaledVector(b.v,dt);b.angle+=b.spin*dt
+        const floor=ground(b.p.x,b.p.z)+b.size*.5
+        if(b.p.y<floor) {b.p.y=floor;b.v.y*=-.34;b.v.x*=.58;b.v.z*=.58;b.spin*=.45}
+      }
+      o.position.copy(b.p);o.quaternion.setFromAxisAngle(b.axis,b.angle);o.scale.copy(b.shape).multiplyScalar(b.life>0?b.size*Math.min(1,b.life*4):0);o.updateMatrix();this.mesh.setMatrixAt(i,o.matrix)
+    }
+    if(any||this.mesh.visible) this.mesh.instanceMatrix.needsUpdate=true
+    this.mesh.visible=any
+  }
+  clear() {for(const b of this.bits) b.life=0;this.mesh.visible=false}
+}
+
 // ------------------------------------------------------------------ marks that hug the ground
 const DECAL={ring:0,circle:1,fan:2,lane:3,gate:4,scorch:5,sun:6,leaf:7,ripple:8,seal:9}
 const decalShader=()=>shader(`
@@ -177,8 +214,13 @@ const decalShader=()=>shader(`
       c=mix(color,vec3(.03,.0,.07),hole*(.55+.45*smoothstep(.5,.2,swirl)));float ga=max(hole*.96,smoothstep(1.1,.8,rr)*(.4+swirl))*open*step(rr,1.15);
       gl_FragColor=vec4((c+vec3(1.)*w)*ga+color*smoothstep(1.2,.8,rr)*open*.4*swirl,ga);return;
     }else if(mode<5.5){ // scorch
-      float s=smoothstep(.95,.25,r+ragged*.45-.1)*(1.-k*k);float veins=smoothstep(.09,.0,abs(fbm(p*3.+seed)-.5))*(1.-smoothstep(0.,.55,k));
-      gl_FragColor=vec4(color*veins*s*1.5+vec3(.07,.03,.03)*s*.55,s*.55);return;
+      // Fissures run outwards between broken plates, glowing at first and then going cold.
+      vec2 q=p*4.2+seed,cellAt=floor(q),f=fract(q);float near=9.,next=9.;
+      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y)),o=vec2(hash(cellAt+g),hash(cellAt+g+19.))*.85;float d=length(g+o-f);if(d<near){next=near;near=d;}else next=min(next,d);}
+      float s=smoothstep(.98,.30,r+ragged*.40-.1)*(1.-k*k),open=smoothstep(.02,.10,k+.06);
+      float crack=(1.-smoothstep(.015,.085*(1.15-r),next-near))*smoothstep(1.02,.35,r+ragged*.3)*open;
+      float glowing=crack*pow(max(0.,1.-k*1.7),1.5),dark=clamp(crack*(1.-k*k)*.85+s*.34,0.,.9);
+      gl_FragColor=vec4(color*glowing*1.9+vec3(1.,.9,.75)*glowing*glowing*.7+vec3(.045,.022,.024)*dark,dark);return;
     }else if(mode<6.5){ // sun wheel
       float e=1.-pow(1.-min(1.,k*2.4),3.),rr=r/max(.02,e),turn=a+time*.9;
       float spoke=smoothstep(.10,.03,abs(fract(turn*12./6.2831853+.5)-.5)*rr*.52)*step(.3,rr)*step(rr,.80);
@@ -246,7 +288,8 @@ function orbMesh(scene,size,core,rim,halo) {
 export function createEffects(scene,reduced) {
   const sparks=new Sparks(scene)
   const light=new T.PointLight(0xffffff,0,16,1.6);scene.add(light)
-  const live=[],pools={}
+  const live=[],pools={},rubble=new Rubble(scene),shocks=[]
+  const shock=(p,power,size=1,y=.8)=>{if(!reduced) {shocks.push({at:at(p,y),t:0,power,size});if(shocks.length>3) shocks.shift()}}
   let trauma=0,kick=0,clock=0,view=null
   const at=(p,y=1)=>new T.Vector3(p.x,ground(p.x,p.z)+y,p.z)
   const n=count=>Math.ceil(count*(reduced?.45:1))
@@ -270,20 +313,24 @@ export function createEffects(scene,reduced) {
     },delay)
   }
   // Crossed streaks at the point of contact, drawn over everything so a hit is never missed.
-  const starShader=()=>{const m=shader(`uniform float k,seed;uniform vec3 color;varying vec2 vUv;
+  const starShader=()=>{const m=shader(`uniform float k,seed,cut;uniform vec3 color;varying vec2 vUv;
       void main(){vec2 p=vUv*2.-1.;float r=length(p),a=atan(p.y,p.x),v=0.;
+        if(cut>.5){ // one clean line, widest where the edge bit and gone almost at once
+          float bow=p.y+p.x*p.x*.13,open=1.-pow(1.-min(1.,k*5.),2.),thin=(1.-k)*(1.-k),across=abs(bow)/max(.001,(1.-p.x*p.x/(open*open+.001))*(.034*thin+.003));
+          float line=smoothstep(1.,.1,across)*step(abs(p.x),open),bloom=exp(-abs(bow)*16.)*exp(-p.x*p.x*3.4)*thin*.75;
+          v=clamp(line+bloom,0.,1.);gl_FragColor=vec4(mix(color,vec3(1.),line*.85)*v,v*.6);return;}
         for(float i=0.;i<7.;i++){float w=hash(vec2(i,seed)),d=a-(i+w*.7)*.8976;d=abs(atan(sin(d),cos(d)));v+=smoothstep(.10+.06*w,0.,d*(.6+r))*smoothstep(.45+w*.55,.0,r);}
         float ring=smoothstep(.09,0.,abs(r-.25-k*.6))*.5;v=(v+smoothstep(.34,.0,r)*1.4)*(1.-k)+ring*(1.-k);
-        v=clamp(v,0.,1.);gl_FragColor=vec4(mix(color,vec3(1.),v*v)*v,v*.75);}`,{k:0,seed:0,color:tint(0xffffff)});m.depthTest=false;return m}
-  function star(p,size,color,seconds=.17,delay=0) {
+        v=clamp(v,0.,1.);gl_FragColor=vec4(mix(color,vec3(1.),v*v)*v,v*.75);}`,{k:0,seed:0,cut:0,color:tint(0xffffff)});m.depthTest=false;return m}
+  function star(p,size,color,seconds=.17,delay=0,cut) {
     timed('star',()=>{const m=new T.Mesh(new T.PlaneGeometry(2,2),starShader());m.renderOrder=11;scene.add(m);return m},seconds,(m,k)=>{
-      if(!m.visible) {m.position.copy(p);if(view) m.quaternion.copy(view.quaternion);m.rotateZ(rand(0,6));m.scale.setScalar(size);m.material.uniforms.color.value=tint(color);m.material.uniforms.seed.value=rand(0,50);m.visible=true}
+      if(!m.visible) {m.position.copy(p);if(view) m.quaternion.copy(view.quaternion);m.rotateZ(cut??rand(0,6));m.scale.setScalar(size);m.material.uniforms.cut.value=cut===undefined?0:1;m.material.uniforms.color.value=tint(color);m.material.uniforms.seed.value=rand(0,50);m.visible=true}
       m.material.uniforms.k.value=k
     },delay)
   }
   const boomShader=()=>shader(`uniform float k,time;uniform vec3 core,rim;varying vec3 vN,vE,vP;
-    void main(){float f=1.-abs(dot(vN,vE)),n=fbm(vP.xy*3.+time)*.6+fbm(vP.zx*3.7-time)*.6;if(n<k*1.15-.1)discard;
-      float e=smoothstep(.16,.0,n-k*1.15+.1),a=(1.-k*k)*(.35+f*.65);vec3 c=mix(core,rim,f)+vec3(1.)*(1.-k)*(1.-f)*.6+rim*e;gl_FragColor=vec4(c*a,a*.55);}`,{k:0,time:0,core:tint(0),rim:tint(0)},ROUND)
+    void main(){float f=clamp(1.-abs(dot(vN,vE)),0.,1.),n=fbm(vP.xy*3.+time)*.6+fbm(vP.zx*3.7-time)*.6;float gone=n-k*1.25+.06;if(gone<0.)discard;
+      float e=smoothstep(.15,.0,gone),shell=pow(f,1.9),birth=exp(-k*11.);float a=(1.-k)*(shell*.95+.10*n)+birth*.45;vec3 c=mix(core*.9+rim*.25,rim,smoothstep(.15,.85,f))*(.75+n*.6)+rim*e*1.25+core*birth*.5;gl_FragColor=vec4(c*a,a*.42);}`,{k:0,time:0,core:tint(0),rim:tint(0)},ROUND)
   function boom(p,size,core,rim,seconds=.34,delay=0) {
     timed('boom',()=>{const m=new T.Mesh(new T.IcosahedronGeometry(1,4),boomShader());m.renderOrder=6;scene.add(m);return m},seconds,(m,k)=>{
       const u=m.material.uniforms
@@ -385,7 +432,7 @@ export function createEffects(scene,reduced) {
   let emitGap=0,wheelSpin=0
 
   return {
-    sparks,
+    sparks,shocks,flash,
     get trauma() {return trauma},
     footfall(p,radiant) {
       if(reduced) return
@@ -398,7 +445,10 @@ export function createEffects(scene,reduced) {
       const tall=(e.boss?2.5:e.type==='brute'?1.6:1.15)*(e.scale||1),p=at({x:x+Math.sin(angle)*e.radius*.7,z:z+Math.cos(angle)*e.radius*.7},tall)
       const color=source==='beam'?0x35d8ff:source==='wheel'?0xffd9a0:source==='power'?0xffc030:heavy?0xffc23a:0x9af0ff
       if(source==='beam') {sparks.burst(p,n(3),{dir:[-Math.sin(angle)*.4,.6,-Math.cos(angle)*.4],spread:.8,speed:[3,8],colors:[color,0xffffff]});return}
-      star(p,(heavy?1.75:1.15)*(e.boss?1.4:1),color,heavy?.22:.16)
+      const sword=source==='slash'||source==='sword'||source==='wave'||source===undefined
+      star(p,(heavy?1.35:.8)*(e.boss?1.4:1),color,heavy?.20:.13)
+      if(sword) star(p,(heavy?3.1:2.1)*(e.boss?1.35:1),color,heavy?.26:.19,0,rand(-.9,.9))
+      if(heavy) shock(e,.55,.7,tall)
       sparks.burst(p,n(heavy?30:15),{dir:[-Math.sin(angle)*1.4,.55,-Math.cos(angle)*1.4],spread:.8,speed:[4,heavy?17:12],life:[.18,.48],size:[.035,.08],stretch:.16,colors:[color,0xffffff,0xffe28a],drag:4})
       sparks.burst(p,n(heavy?7:4),{speed:[.8,2.6],life:[.3,.6],size:[.22,.46],colors:[e.type==='brute'?0xff7a5a:0xa45cf0],soft:1,gravity:-1,drag:3})
       flash(p,color,heavy?34:15)
@@ -407,6 +457,8 @@ export function createEffects(scene,reduced) {
     defeat(e) {
       const p=at(e,e.boss?2.4:1)
       sparks.burst(p,n(e.boss?120:42),{speed:[2,e.boss?15:8],life:[.4,1.1],size:[.05,.15],colors:[0xb44dff,0xff7ae0,0xffd257],gravity:4,radius:e.radius*.6})
+      // Ash keeps rising after the body has gone.
+      sparks.burst(p,n(e.boss?60:20),{dir:[0,1,0],spread:.7,speed:[.3,1.5],life:[1,2.3],size:[.02,.05],colors:[0xff9a5a,0xb44dff],gravity:-.9,drag:1.1,stretch:.02,radius:e.radius*.8})
       sparks.burst(p,n(14),{speed:[.6,2.4],life:[.5,1.1],size:[.4,.85],colors:[0x5a2a90,0x3a1660],soft:1,gravity:-2,drag:2,radius:e.radius*.5})
       decal('ring',e,e.boss?8:2.6,.45,0xc070ff)
       if(e.boss) {boom(p,4,0xffd060,0xff7a20,.55);shake(1)}
@@ -420,12 +472,12 @@ export function createEffects(scene,reduced) {
     },
     crash(p) {
       decal('ring',p,4.3,.42,0x6fe4ff);decal('scorch',p,2,1.6,0x4ad8ff)
-      sky(p,0x4fd8ff,0,.42);sparks.burst(at(p,.2),n(34),{dir:[0,1,0],spread:1,speed:[4,13],colors:[0x7fe8ff,0xffffff,0xe0b070],stretch:.12});dust(p,9)
+      sky(p,0x4fd8ff,0,.42);sparks.burst(at(p,.2),n(34),{dir:[0,1,0],spread:1,speed:[4,13],colors:[0x7fe8ff,0xffffff,0xe0b070],stretch:.12});dust(p,9);rubble.burst(p,n(12),5);shock(p,.8)
       flash(p,0x60dcff,60);shake(.55);kick=Math.max(kick,.35)
     },
     slam(p,targets) {
-      decal('ring',p,9,.6,0xffcf3a);decal('ring',p,6,.45,0xffffff,{delay:.07,alpha:.7});decal('scorch',p,4.2,2.6,0xffa020);decal('sun',p,6,.95,0xffb020,{alpha:.75})
-      boom(at(p,.6),3.4,0xffffff,0xffb020,.42)
+      decal('ring',p,9,.6,0xffcf3a);decal('ring',p,6,.45,0xfff0c8,{delay:.07,alpha:.5});decal('scorch',p,5,3.4,0xff8a1c);decal('sun',p,6,.95,0xffb020,{alpha:.75})
+      boom(at(p,.6),3.6,0xffe2a0,0xff9a1c,.46);rubble.burst(p,n(34),8.5);shock(p,1.5,1.35)
       sky(p,0xffd23a,0,.85);sky({x:p.x+.5,z:p.z},0xffffff,.05,.4)
       targets.slice(0,6).forEach((e,i)=>{bolt(at(p,1.2),at(e,1.2),0xffd84a,.26,.3,.02+i*.02,.45);if(i<4) sky(e,0xffe060,.06+i*.045,.4)})
       sparks.burst(at(p,.3),n(80),{dir:[0,.9,0],speed:[5,19],life:[.35,.9],size:[.05,.13],colors:[0xffd23a,0xffffff,0xff8a1a],stretch:.13});dust(p,20)
@@ -435,20 +487,20 @@ export function createEffects(scene,reduced) {
     launch(p) {const v=at(p,1.5);star(v,.95,0x35d8ff,.16);sparks.burst(v,n(16),{dir:[-Math.sin(p.angle)*1.6,.1,-Math.cos(p.angle)*1.6],spread:.7,speed:[4,12],life:[.14,.34],colors:[0x35d8ff,0xffffff]});flash(p,0x40d0ff,26,1.5);shake(.14)},
     blast(p) {
       const v=at(p,1.3)
-      boom(v,1.95,0xa8f0ff,0x0a7cff,.3);decal('ring',p,3.7,.38,0x4ad0ff);decal('scorch',p,1.7,1.3,0x35c8ff);star(v,2.1,0x5ae0ff,.2)
+      boom(v,1.95,0xa8f0ff,0x0a7cff,.34);shock(p,.7,.75,1.3);decal('ring',p,3.7,.38,0x4ad0ff);decal('scorch',p,1.7,1.3,0x35c8ff);star(v,2.1,0x5ae0ff,.2)
       sparks.burst(v,n(44),{speed:[4,14],life:[.2,.6],colors:[0x35d8ff,0xffffff,0x3a7aff],stretch:.14,drag:3});flash(p,0x40d0ff,80,1.4);shake(.42)
     },
     dash(p) {dust(p,7);sparks.burst(at(p,.9),n(12),{dir:[Math.sin(p.angle),.05,Math.cos(p.angle)],spread:.35,speed:[3,9],life:[.14,.3],colors:[0x7fe8ff,0xffffff],stretch:.2,gravity:0,radius:.35})},
-    perfect(p) {decal('ring',p,5.5,.5,0x7ff4ff);star(at(p,1.2),2,0x7ff4ff,.28);sparks.burst(at(p,1.1),n(30),{speed:[3,9],colors:[0x7ff4ff,0xffffff],gravity:0,drag:3})},
+    perfect(p) {shock(p,1.1,1.5,1.2);decal('ring',p,5.5,.5,0x7ff4ff);star(at(p,1.2),2,0x7ff4ff,.28);sparks.burst(at(p,1.1),n(30),{speed:[3,9],colors:[0x7ff4ff,0xffffff],gravity:0,drag:3})},
     deflect(p) {const v=at(p,1.3);star(v,1.5,0xffffff,.2);sparks.burst(v,n(20),{speed:[4,11],colors:[0xff7ae0,0xffffff,0x7fe8ff]});flash(p,0xffffff,40);shake(.25)},
     pop(p) {const v=at(p,1.25);boom(v,.95,0xffd0ff,0xb030ff,.25);sparks.burst(v,n(14),{speed:[2,7],colors:[0xff5ae8,0xb44dff]})},
     block(p,h) {const v=at({x:h.x+(p.x-h.x)*.4,z:h.z+(p.z-h.z)*.4},1.2);star(v,1.6,0x7ff4ff,.22);sparks.burst(v,n(18),{speed:[3,10],colors:[0x7ff4ff,0xffe0b0]});shake(.25)},
     smash(p) {
-      decal('ring',p,p.r*1.35,.45,p.boss?0xff5a3a:0xffa05a);decal('scorch',p,p.r*.9,1.8,p.boss?0xff4a1a:0xff8030);dust(p,p.boss?24:13)
+      decal('ring',p,p.r*1.35,.45,p.boss?0xff5a3a:0xffa05a);decal('scorch',p,p.r*.9,1.8,p.boss?0xff4a1a:0xff8030);dust(p,p.boss?24:13);rubble.burst(p,n(p.boss?30:14),p.boss?8:5.5);shock(p,p.boss?1.3:.7)
       sparks.burst(at(p,.2),n(p.boss?46:22),{dir:[0,1,0],speed:[3,p.boss?13:9],colors:[0xff8a3a,0xffd08a,0x8a5a3a],size:[.05,.14],life:[.3,.8]});flash(p,0xff6a30,p.boss?70:34);shake(p.boss?.7:.4)
     },
     lash(e) {if(e.type==='imp') sparks.burst(e.tip||at(e,1.1),n(5),{speed:[1,4],colors:[0xff7ae0,0xffffff],life:[.12,.25]});else dust(e,8)},
-    roar(e) {decal('ring',e,11,.8,0xc060ff);decal('ring',e,7,.6,0xff5a7a,{delay:.12});sparks.burst(at(e,2.5),n(40),{speed:[4,12],colors:[0xb44dff,0xff5a7a],gravity:0,drag:2});flash(e,0xb040ff,70,3);shake(.55)},
+    roar(e) {shock(e,1.3,1.6,2.5);decal('ring',e,11,.8,0xc060ff);decal('ring',e,7,.6,0xff5a7a,{delay:.12});sparks.burst(at(e,2.5),n(40),{speed:[4,12],colors:[0xb44dff,0xff5a7a],gravity:0,drag:2});flash(e,0xb040ff,70,3);shake(.55)},
     stagger(e) {star(at(e,3),3.4,0xffe060,.35);decal('ring',e,6,.5,0xffe060);shake(.5)},
     hurt(p) {const v=at(p,1.3);star(v,1.4,0xff4a3a,.2);sparks.burst(v,n(18),{speed:[3,9],colors:[0xff5a3a,0xffd08a]});shake(.5)},
     restore(site,h,i) {
@@ -467,10 +519,10 @@ export function createEffects(scene,reduced) {
         decal('leaf',h,9,1.7,0x62e84a);decal('ring',h,9.5,.7,0x9aff6a);flash(h,0x70ff50,60,2)
         sparks.burst(at(h,.4),n(90),{dir:[0,.7,0],speed:[2,11],life:[.7,1.7],size:[.07,.17],colors:[0x7dff4a,0xd8ff8a,0xffe45a,0x2fbf3a],stretch:.05,gravity:1.2,drag:2.4,radius:.8})
       } else if(i===1) {
-        decal('ring',h,6,.55,0x7ff0ff);decal('ring',h,4,.45,0xffe0b0,{delay:.08});dust(h,18);shake(.4);flash(h,0x60e8ff,50,1.5)
+        decal('ring',h,6,.55,0x7ff0ff);decal('ring',h,4,.45,0xffe0b0,{delay:.08});dust(h,18);rubble.burst(h,n(18),6);shock(h,.8);shake(.4);flash(h,0x60e8ff,50,1.5)
         sparks.burst(at(h,.3),n(40),{dir:[0,1,0],speed:[3,10],size:[.08,.2],colors:[0xd9b48a,0x9a7350,0x7ff0ff],life:[.4,.9],stretch:.02})
       } else {
-        decal('sun',h,12,1.9,0xffa818,{alpha:.75});decal('ring',h,17,.95,0xffd257);boom(at(h,1.2),4,0xffffff,0xffa01a,.5);flash(h,0xffc040,105,4);shake(.9);kick=1
+        shock(h,1.6,1.7,1.2);decal('sun',h,12,1.9,0xffa818,{alpha:.75});decal('ring',h,17,.95,0xffd257);boom(at(h,1.2),4,0xffe6b0,0xff8f14,.5);flash(h,0xffc040,105,4);shake(.9);kick=1
         struck.slice(0,9).forEach((p,k)=>sunbeam(p,p.boss?2:.8,k*.055))
         sparks.burst(at(h,1.4),n(110),{speed:[5,22],life:[.4,1.1],size:[.06,.16],colors:[0xffd23a,0xfff3b0,0xff7a1a],gravity:2,drag:2.5})
       }
@@ -481,7 +533,7 @@ export function createEffects(scene,reduced) {
     ripple(p) {dust(p,10);flash(p,0xff9a40,60,1.5)},
     rain(e) {star(at(e,5.4),3.6,0xffc060,.4);sparks.burst(at(e,5),n(30),{dir:[0,1.4,0],spread:.5,speed:[6,16],colors:[0xffc040,0xff6a1a],gravity:-1})},
     meteor(p) {
-      boom(at(p,.6),2.5,0xffe0a0,0xff5a1a,.42);decal('ring',p,3.5,.4,0xffa040);decal('scorch',p,2,1.6,0xff6a1a)
+      rubble.burst(p,n(12),6.5);shock(p,.8,.8);boom(at(p,.6),2.5,0xffe0a0,0xff5a1a,.42);decal('ring',p,3.5,.4,0xffa040);decal('scorch',p,2,1.6,0xff6a1a)
       sparks.burst(at(p,.3),n(26),{dir:[0,1,0],speed:[4,13],colors:[0xffc040,0xff6a1a,0xffffff]});flash(p,0xff8a30,55);shake(.3)
     },
     ray(e) {star(at(e,4.6),4.5,0xffc060,.4);shake(.55)},
@@ -490,16 +542,17 @@ export function createEffects(scene,reduced) {
     // The end of the Eclipse: light bursts out of every crack before it shatters.
     shatter(e) {
       for(let i=0;i<9;i++) {star(at({x:e.x+rand(-1.6,1.6),z:e.z+rand(-.8,.8)},rand(1.6,5.6)),rand(1.4,3.2),i%2?0xfff0b0:0xffa030,.3,i*.17);if(i%2) boom(at({x:e.x+rand(-1.4,1.4),z:e.z+.6},rand(2,5)),1.7,0xfff0c0,0xff8a20,.4,i*.17)}
-      boom(at(e,3.4),8,0xffffff,0xffb030,1,1.6);decal('sun',e,14,2.4,0xffc040,{delay:1.55});decal('ring',e,15,1,0xfff0b0,{delay:1.6});for(let i=0;i<5;i++) sky({x:e.x+rand(-3,3),z:e.z+rand(-3,3)},0xffd060,.2+i*.28,.5)
+      boom(at(e,3.4),8,0xfff0c8,0xffa828,1,1.6);decal('sun',e,14,2.4,0xffc040,{delay:1.55});decal('ring',e,15,1,0xfff0b0,{delay:1.6});for(let i=0;i<5;i++) sky({x:e.x+rand(-3,3),z:e.z+rand(-3,3)},0xffd060,.2+i*.28,.5)
       sparks.burst(at(e,3),n(200),{speed:[4,22],life:[.8,2.2],size:[.06,.2],colors:[0xffe080,0xffffff,0xff8a1a],gravity:1,drag:1.1,radius:1.2});flash(e,0xffd070,220,4);shake(1);kick=1
     },
-    gateRise(p) {dust(p,26);sparks.burst(at(p,.3),n(40),{dir:[0,1,0],spread:.8,speed:[2,9],colors:[0xd9b48a,0x9a5aff,0xffc040],life:[.4,1.1]});shake(.6)},
+    gateRise(p) {dust(p,26);rubble.burst({x:p.x-3,z:p.z},n(16),5);rubble.burst({x:p.x+3,z:p.z},n(16),5);sparks.burst(at(p,.3),n(40),{dir:[0,1,0],spread:.8,speed:[2,9],colors:[0xd9b48a,0x9a5aff,0xffc040],life:[.4,1.1]});shake(.6)},
     thunder(p) {sky(p,0xb070ff,0,.7);decal('ring',p,6,.5,0xb070ff);flash(p,0xb070ff,80,3);shake(.5)},
 
     animate(g,hero,dt,real,t,camera,shot) {
       clock+=dt;view=camera
       const h=g.hero
-      sparks.update(dt)
+      sparks.update(dt);rubble.update(dt)
+      for(let i=shocks.length-1;i>=0;i--) if((shocks[i].t+=real)>.55) shocks.splice(i,1)
       for(let i=live.length-1;i>=0;i--) {
         const e=live[i];e.t+=dt
         if(e.t<0) continue
@@ -636,7 +689,7 @@ export function createEffects(scene,reduced) {
     },
     clear() {
       for(const e of live) {(e.item.mesh||e.item).visible=false;(pools[e.kind]??=[]).push(e.item)}
-      live.length=0;sparks.clear();trauma=kick=0;light.intensity=0
+      live.length=0;shocks.length=0;rubble.clear();sparks.clear();trauma=kick=0;light.intensity=0
     },
   }
   function dust(p,count) {

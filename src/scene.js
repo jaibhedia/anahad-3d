@@ -2,7 +2,8 @@ import {createEffects} from './combat.js'
 import * as T from 'three'
 import {makeHero,makeDemon} from './characters.js'
 import {buildWorld} from './world.js'
-import {ground,sites,fields,arena,realm,rift,distance} from './journey.js'
+import {ground,sites,fields,arena,realm,rift,distance,pathX,laneWidth,clamp} from './journey.js'
+import {mouthAt} from './dialogue.js'
 import {createGate,createRealm} from './realm.js'
 import {createFinish} from './post.js'
 import {settings,watch} from './settings.js'
@@ -70,7 +71,9 @@ export function createScene(canvas,game) {
        if (vViewPosition.z < focusDepth - 0.6) {
          vec2 offset=vViewPosition.xy - vec2(0.0,0.092)*vViewPosition.z;
          float radius=1.8 + vViewPosition.z*0.09;
-         if (length(offset) < radius) discard;
+         // Dissolve towards the rim so that the opening never reads as a cut-out circle.
+         float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+         if (length(offset) < radius*mix(.62,1.12,grain)) discard;
        }`)
   }
   scene.traverse(m=>{ if(m.isInstancedMesh && m.castShadow && m.geometry.attributes.position.count>9) m.material=scenery })
@@ -88,8 +91,9 @@ export function createScene(canvas,game) {
   const desired=new T.Vector3(),islandSun=new T.Vector3(-14,46,-26),valleySun=new T.Vector3(-30,40,-16)
   const touch=matchMedia('(pointer:coarse)')
   let settled=false,wide=0
-  let yaw=0,pitch=0,pxRatio=1
+  let yaw=0,pitch=0,pxRatio=1,stale=false
   function resize() {
+    stale=true
     const pixels=low?395000:touch.matches?1500000:3686400
     pxRatio=Math.min(window.devicePixelRatio,1.45,Math.sqrt(pixels/(innerWidth*innerHeight)))
     renderer.setPixelRatio(pxRatio)
@@ -100,15 +104,40 @@ export function createScene(canvas,game) {
     camera.updateProjectionMatrix()
   }
   window.addEventListener('resize',resize);resize()
+  // Some phones report the old size until a turn has finished.
+  window.addEventListener('orientationchange',()=>setTimeout(resize,260))
   watch((key,value)=>{
     if(key!=='quality') return
     low=software||value==='low';slowFrames=0
     renderer.shadowMap.enabled=!low;resize()
     scene.traverse(o=>{if(o.isMesh) for(const m of [o.material].flat()) m.needsUpdate=true})
   })
+  // How far back the camera may sit before it would leave the clearing and bury itself in the scenery.
+  let space=1,steered=-9,time=0
+  function room(g,p,real) {
+    const dx=Math.sin(yaw),dz=Math.cos(yaw),field=fields[g.completed]
+    let clear=1
+    for(let k=.3;k<=1;k+=.05) {
+      const x=p.x+dx*13*k,z=p.z+dz*13*k
+      const trail=Math.abs(x-pathX(z))<laneWidth(z)+4.5
+      const free=g.realm?Math.hypot(x-realm.x,z-realm.z)<25:g.battle||g.portal?z>-147.2&&(Math.hypot(x-arena.x,z-arena.z)<20||z>arena.z&&trail):trail&&z<field.south+11&&z>field.north-4
+      if(!free) {clear=Math.max(.38,k);break}
+    }
+    space+=(clear-space)*(1-Math.exp(-real*(clear<space?9:2)))
+    return space
+  }
+  // When the fight moves behind the lens, swing round gently to find it. A hand on the camera always wins.
+  function seek(g,h,near,real) {
+    time+=real
+    const goal=near.length?{x:h.x+near.reduce((n,e)=>n+e.x-h.x,0)/near.length,z:h.z+near.reduce((n,e)=>n+e.z-h.z,0)/near.length}:g.portal&&!g.realm?rift:null
+    if(!goal||time-steered<1.6||reduced) return
+    const off=Math.atan2(h.x-goal.x,h.z-goal.z)-yaw,turn=Math.atan2(Math.sin(off),Math.cos(off)),spare=near.length?.95:.25
+    if(Math.abs(turn)>spare) yaw+=Math.sign(turn)*Math.min((Math.abs(turn)-spare)*1.3,1.15)*real
+  }
   const tint=new T.Color()
   let rush=0
   function render(g,t,real,shot,simulated=real) {
+    stale=false
     if(!low&&real>0){
       slowFrames=real>.049?slowFrames+1:Math.max(0,slowFrames-1)
       if(slowFrames>=8) {
@@ -127,7 +156,8 @@ export function createScene(canvas,game) {
     if(player.root.visible) {
       // A quiet moment after each duel. Any movement or action takes priority.
       const rest=!shot&&g.restoration>.16&&g.restoration<1&&!h.act&&!h.beam&&!h.charge&&h.speed<.5
-      const pose=rest?{...h,emote:'relief',phase:(g.restoration-.16)/.84}:h
+      const rising=!shot&&g.portal&&!g.realm&&h.hp>0
+      const pose=rest?{...h,emote:'relief',phase:(g.restoration-.16)/.84}:rising?{...h,drawn:{x:rift.x,y:3.3,z:rift.z}}:h
       player.animate(pose,t,dt,demons.filter(e=>e.hp>0))
     }
     for(const [id,b] of cast) if(!demons.some(e=>e.id===id&&e.type===b.type)) {b.release();cast.delete(id)}
@@ -135,11 +165,13 @@ export function createScene(canvas,game) {
       if(!cast.has(e.id)) cast.set(e.id,body(e.type))
       const b=cast.get(e.id)
       b.animate(e,t,dt,camera,ground(e.x,e.z)+.03)
+      if(!shot) e.mouth=g.speech&&e.warden?.name===g.speech.role?mouthAt(g.speech.id,(performance.now()-g.speech.at)/1000):0
       if(e.type==='grahan') e.eye=b.figure.point('eye',e.eye||new T.Vector3())
     }
     const away=shot?!!shot.realm:g.realm
     valley.visible=!away
-    const portal=shot?shot.gate:g.portal&&!g.realm?{rise:1,open:g.portal.open?Math.min(1,g.portal.t):0}:null
+    // The gate breaks the ground the moment the Senapati is beaten.
+    const portal=shot?shot.gate:g.portal&&!g.realm?{rise:g.portal.open?1:Math.min(.2,g.portal.t*.2),open:g.portal.open?Math.min(1,g.portal.t):0}:null
     gate.update(portal?.rise||0,portal?.open||0,t)
     camera.rotation.order='YXZ'
     let fov=shot?.fov??(camera.aspect<1?66:52)
@@ -161,9 +193,12 @@ export function createScene(canvas,game) {
       const extra=g.battle?.36:near.length?.225:0
       pitch+=(extra-pitch)*(1-Math.exp(-real*3.5))
       const dist=(camera.aspect<1?7.9:9.4)+wide*1.25+(g.realm?1.9:0)
-      const zOffset=dist+Math.sin(pitch)*2
-      camera.position.set(lens.x+Math.sin(yaw)*zOffset,lens.y+4.05+pitch*12+wide*.35-(g.realm?.5:0),lens.z+Math.cos(yaw)*zOffset)
-      camera.rotation.set(-.194-pitch*.93+(g.realm?.155:0),yaw,0)
+      seek(g,h,near,real)
+      // With less room behind, the lens widens, climbs and looks down instead.
+      const zOffset=(dist+Math.sin(pitch)*2)*room(g,lens,real),climb=1-space
+      camera.position.set(lens.x+Math.sin(yaw)*zOffset,lens.y+4.05+pitch*12+wide*.35-(g.realm?.5:0)+climb*(1.1-pitch*9),lens.z+Math.cos(yaw)*zOffset)
+      camera.rotation.set(-.194-pitch*.93+(g.realm?.155:0)-climb*(.78-pitch*1.2),yaw,0)
+      fov+=climb*18
       focusDepth.value=Math.hypot(zOffset,camera.position.y-py-1.27)
     }
     const kick=fx.animate(g,player,dt,real,t,camera,shot)
@@ -207,6 +242,13 @@ export function createScene(canvas,game) {
     rush+=((shot?.rush??Math.min(1,kick*.8+(g.hero.act?.name==='dash'?.35:0)+(g.slow>0?.3:0)))-rush)*Math.min(1,real*14)
     look.rush.value=reduced?0:rush;look.time.value=t%10;look.glow.value=away?.95:.67+dusk*.17;cut.value=away?.78:.87
     look.shade.value=.30+(away?.12:0)+dusk*.1+(h1?.14+.06*Math.sin(t*6):0)+(g.slow>0&&!shot?.12:0);look.warm.value=away?.35+dawn*.6:.47-dusk*.35;look.sat.value=h1?.82:g.slow>0&&!shot?.8:away?1.07:1
+    look.shock.value.forEach((slot,i)=>{
+      const wave=fx.shocks[i]
+      if(!wave) return slot.set(0,0,0,0)
+      projected.copy(wave.at);const k=wave.t/.55,far=projected.distanceTo(camera.position);projected.project(camera)
+      if(projected.z>1) return slot.set(0,0,0,0)
+      slot.set(projected.x*.5+.5,projected.y*.5+.5,(1-(1-k)**2.4)*wave.size*5.2/far,wave.power*(1-k)**1.6)
+    })
     look.fade.value=shot?.fade||0;look.veil.value.setHex(shot?.veil??0,T.LinearSRGBColorSpace)
     finish.render(scene,camera)
   }
@@ -241,14 +283,15 @@ export function createScene(canvas,game) {
     fx.clear()
   }
   return {render,warm,fx,obstacles:world.obstacles,project,marker,
-    rotate(delta){ yaw+=delta },
+    rotate(delta){ if(delta) {yaw+=delta;steered=time} },
     reset(){
-      yaw=pitch=wide=0
+      yaw=pitch=wide=0;space=1;steered=-9
       settled=false
       fx.clear();player.reset()
       for(const b of cast.values()) b.release()
       cast.clear()
     },
     get yaw(){return yaw},
+    get stale(){return stale},
   }
 }

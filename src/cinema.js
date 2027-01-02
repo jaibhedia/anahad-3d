@@ -1,32 +1,25 @@
 import './cinema.css'
-import dawn from './paintings/trail.jpg?url'
-import victory from './paintings/sunwheel.jpg?url'
-import twilight from './paintings/respite.jpg?url'
-import eclipse from './paintings/eclipse.jpg?url'
-import {corner,crest,trim,wordmark} from './menuArt.js'
+import {corner,trim,wordmark} from './menuArt.js'
+import {icon} from './icons.js'
 import {lead} from './dialogue.js'
 import {cue,playMusic,speak} from './audio.js'
-import {filmPlayer,galleryShot,roster} from './films.js'
+import {filmPlayer,galleryShot,roster,stageShot} from './films.js'
 import {fields,treasures} from './journey.js'
-import {encounters,levels,rank,sadhakLevel,totalDemons} from './battle.js'
+import {encounters,levels,rank,totalDemons} from './battle.js'
 import {change,saveBest,settings} from './settings.js'
 
 const $=selector=>document.querySelector(selector)
-const paintings={splash:dawn,menu:dawn,win:victory,dead:twilight}
-const motes=Array.from({length:48},(_,i)=>`<i style="left:${(i*37)%100}%;top:${(i*19)%100}%;animation-delay:-${(i*2.23)%9}s;animation-duration:${6+i%6}s"></i>`).join('')
+// Screens staged live in the game world, with Veer himself behind the words.
+const staged=['splash','menu','dead','win']
 const primary=label=>`<button id="play" class="gilt">${trim}<span>${label}</span></button>`
-const entry=(id,label)=>`<button class="entry-row" id="${id}"><span>${label}</span></button>`
+const entry=(id,label)=>`<button class="item entry-row" id="${id}"><span>${label}</span></button>`
 export const clockText=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
 
 export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSaved,saved,filmDone,reduced}) {
   const theater=document.createElement('div')
   theater.id='theater'
   theater.innerHTML=`
-    <div id="backdrop" aria-hidden="true">
-      <img alt="" draggable="false">
-      <div class="fireflies">${motes}</div>
-      <div class="corners">${corner.repeat(4)}</div>
-    </div>
+    <div id="backdrop" aria-hidden="true"><div class="corners">${corner.repeat(4)}</div></div>
     <div id="screen"></div>
     <div id="tools"></div>
     <div id="veil"></div>`
@@ -38,11 +31,8 @@ export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSa
     full.className='round'
     function sync() {
       const exit=Boolean(document.fullscreenElement)
-      full.title=exit?'Exit full screen':'Full screen'
-      full.setAttribute('aria-label',full.title)
-      full.innerHTML=`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
-        <path d="${exit?'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5':'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'}"/>
-      </svg>`
+      full.setAttribute('aria-label',exit?'Exit full screen':'Full screen')
+      full.innerHTML=icon(exit?'shrink':'expand')
     }
     sync()
     full.onclick=async()=>{
@@ -56,7 +46,6 @@ export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSa
     tools.append(full)
   }
   let kind='',film=null,clock=0,pick=0,pickAt=0,inProgress=false
-  let lastPainting
   function show(name,content,playingFilm=false) {
     stop()
     ui.hideCard()
@@ -64,9 +53,8 @@ export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSa
     film=null
     const swap=kind!==name
     const oldTitle=!reduced&&kind==='splash'&&name==='menu'&&screen.querySelector('.wordmark').getBoundingClientRect()
-    const painting=name==='dead'&&game.realm?eclipse:paintings[name]
-    $('#backdrop').hidden=!painting
-    if(painting&&painting!==lastPainting) $('#backdrop img').src=lastPainting=painting
+    if(staged.includes(name)&&swap&&!oldTitle) scene.reset()
+    $('#backdrop').hidden=!staged.includes(name)
     kind=name
     theater.hidden=!kind
     hud.hidden=!!kind
@@ -107,21 +95,20 @@ export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSa
     enterGame()
     if(retry) revive()
   }
-  // The painted cover waits for a first key press, which also lets the browser start sound.
+  // The title waits for a first key press, which also lets the browser start sound.
   function splash() {
     show('splash',`<main class="menu-pane">${wordmark}
-      <button id="start" aria-label="Start"><span>${matchMedia('(pointer:coarse)').matches?'Tap to begin':'Press any key'}</span></button>
+      <button id="start" class="item" aria-label="Start"><span>${document.documentElement.dataset.input==='touch'?'Tap to start':'Press any key'}</span></button>
     </main>`)
     $('#start').onclick=()=>{cue('title');home(false)}
     playMusic('menu')
   }
-  function levelRow(resumable) {
+  function levelRow() {
     const names=Object.keys(levels),l=levels[settings.level]
     return `<div class="level" role="group" aria-label="Difficulty">
-      <button data-step="-1" aria-label="Easier" ${settings.level===names[0]?'disabled':''}></button>
-      <span aria-live="polite">Difficulty <b>${l.name}</b></span>
-      <button data-step="1" aria-label="Harder" ${settings.level===names.at(-1)?'disabled':''}></button>
-      <small>${resumable?'New journeys and practice only':l.note}</small>
+      <button data-step="-1" aria-label="Easier" ${settings.level===names[0]?'disabled':''}>${icon('arrow')}</button>
+      <b aria-live="polite">${l.name}</b>
+      <button data-step="1" aria-label="Harder" ${settings.level===names.at(-1)?'disabled':''}>${icon('arrow')}</button>
     </div>`
   }
   function home(current=inProgress) {
@@ -137,7 +124,7 @@ export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSa
           ${entry('gallery','Characters')}
           ${entry('settings','Options')}
         </div>
-        ${levelRow(resumable)}
+        ${levelRow()}
       </main>`)
     playMusic('menu')
     $('#play').onclick=()=>{cue('uiok');resumable?resume():begin()}
@@ -162,13 +149,12 @@ export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSa
     change('level',next);cue('uimove')
     const level=screen.querySelector('.level'),focused=level.contains(document.activeElement)
     level.querySelector('b').textContent=levels[next].name
-    if(!inProgress&&!saved()) level.querySelector('small').textContent=levels[next].note
     for(const b of level.querySelectorAll('button')) b.disabled=!names[names.indexOf(next)+Number(b.dataset.step)]
     if(focused&&!level.contains(document.activeElement)) level.querySelector('button:enabled').focus()
   }
   // Every character on a turntable, performing their own attacks.
   function gallery() {
-    show('gallery',`<main class="gallery"><button class="turn" data-step="-1" aria-label="Previous">‹</button><div class="card"></div><button class="turn" data-step="1" aria-label="Next">›</button>
+    show('gallery',`<main class="gallery"><div class="card"></div><div class="browse"><button class="turn" data-step="-1" aria-label="Previous">${icon('arrow')}</button><div class="pips">${roster.map(()=>'<i></i>').join('')}</div><button class="turn" data-step="1" aria-label="Next">${icon('arrow')}</button></div>
       ${entry('back','Back')}</main>`)
     playMusic('menu')
     for(const b of screen.querySelectorAll('.turn')) b.onclick=()=>choose(+b.dataset.step)
@@ -179,11 +165,11 @@ export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSa
     pick=(pick+step+roster.length)%roster.length;pickAt=clock
     const r=roster[pick]
     if(step) cue('uimove')
-    screen.querySelector('.card').innerHTML=`<div class="eyebrow">${r.role}</div><h1>${r.name}</h1><p>${r.text}</p><div class="pips">${roster.map((_,i)=>`<i class="${i===pick?'on':''}"></i>`).join('')}</div>`
+    screen.querySelector('.card').innerHTML=`<h1>${r.name}</h1><p>${r.role}</p>`
+    screen.querySelectorAll('.pips i').forEach((p,i)=>p.classList.toggle('on',i===pick))
   }
   function results(won) {
     const s=game.stats,grade=rank(game)
-    const falls=s.falls===0?'No falls':s.falls===1?'1 fall':s.falls+' falls'
     const training=game.practice!==null
     if(won&&!training) saveBest({rank:grade,score:game.score,time:s.time})
     if(won) inProgress=false
@@ -191,18 +177,15 @@ export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSa
     const rows=[['Time',clockText(s.time)],['Best combo',s.combo],count?['Demons',game.defeated+' / '+count]:['Bosses',(won?2:game.portal?1:0)+' / 2'],['Coins',game.coins.size+' / '+(training?treasures.filter(p=>p.z<=fields[game.practice].south).length:treasures.length)],['Perfect dodges',s.perfect],['Hits taken',s.hurt]]
     show(won?'win':'dead',`
       <main class="menu-pane results">
-        ${crest}
-        <h1>${won?training?'Practice Complete':'Dharma Restored':'Rise Again'}</h1>
-        <div class="subtitle">${training?'Practice':won?'Amara sees the dawn':'The light endures'}</div>
+        <h1>${won?training?'Level Cleared':'Dharma Restored':'You Have Fallen'}</h1>
         <div class="summary">
-          ${won?`<div class="grade"><b>${grade}</b><span>Rank</span></div>`:''}
-          <div class="total"><strong>${game.score.toLocaleString('en-IN')}</strong><span>Points</span></div>
+          ${won?`<div class="grade" aria-label="Rank ${grade}"><b>${grade}</b></div>`:''}
+          <div class="total">${icon('coin')}<strong>${game.score.toLocaleString('en-IN')}</strong></div>
         </div>
         <div class="tally">${(won?rows:rows.slice(1,4)).map(([label,n])=>`<div><b>${n}</b>${label}</div>`).join('')}</div>
-        <p>${won?'Sadhak Lv. '+sadhakLevel(game)+' · '+levels[game.level].name+' · '+falls:game.realm?'Dash through the ripples. Strike while Grahan recovers.':'Your powers are safe. Dodge just before a strike to slow time.'}</p>
         <div class="menu-buttons">
-          ${won?'<div class="beta-end">Beta · More story and dialogue to come</div>'+entry('learnings','What you learned'):''}
-          ${primary(won?'Play Again':game.realm?'Retry Eclipse':game.completed?'Retry Checkpoint':'Try Again')}
+          ${primary(won?'Play Again':'Rise Again')}
+          ${won?entry('learnings','Teachings'):''}
           ${entry('to-menu','Main Menu')}
         </div>
       </main>`)
@@ -217,15 +200,12 @@ export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSa
     filmDone(last)
     enterGame()
     if(last==='intro') ui.announce()
-    if(last==='battle') ui.notify('Dodge the red marks. Use your three powers!',3600)
-    if(last==='rift') ui.notify('Walk to the Eclipse Gate.',3200)
-    if(last==='eclipse') ui.notify('Dash through the ripples. Your sword now throws light!',4200)
   }
   function playFilm(name) {
     scene.reset()
     show(name,`
       <div class="letterbox" aria-hidden="true"></div>
-      <button id="skip">Skip <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4v16l12-8zM17 4h3v16h-3z"/></svg></button>
+      <button id="skip">Skip ${icon('dash')}</button>
       <div id="title-card" aria-hidden="true"></div>
       <div id="caption" role="status"></div>
       <div id="film-track"><i></i></div>`,true)
@@ -260,6 +240,7 @@ export function buildCinema(game,scene,ui,{stop,restart,practice,revive,resumeSa
       return
     }
     if(kind==='warp') scene.render(game,clock,step,null,0)
+    if(staged.includes(kind)) scene.render(game,clock,step,stageShot(kind,clock,aspect,game,reduced))
     if(kind==='gallery') scene.render(game,clock,step,galleryShot(roster[pick].id,clock-pickAt,aspect))
   }
   function keydown(e) {

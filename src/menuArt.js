@@ -1,51 +1,25 @@
-// The temple's sun disc, the title and the edge ornaments share the same brass inlay.
-const mirror=shape=>shape+'<g transform="scale(-1 1)">'+shape+'</g>'
-const repeat=(count,shape)=>Array.from({length:count},(_,i)=>
-  `<g transform="rotate(${360*i/count})">${shape}</g>`).join('')
+// A crescent cradling a disc. It is the chandrabindu of Devanagari and the game's eclipse at once.
+const bindu='<path d="M6 14a26 26 0 0 0 52 0 30.200 30.200 0 0 1-52 0Z"/><circle class="disc" cx="32" cy="11" r="8.500"/>'
+export const emblem=`<svg class="emblem" viewBox="0 0 64 44" fill="currentColor" aria-hidden="true">${bindu}</svg>`
 
-export const crest=`<svg class="crest" viewBox="-180 -58 360 110" fill="currentColor" aria-hidden="true">
-  ${mirror(`<path d="M51 0 68-1.5 77 0 68 1.5ZM78 0 84-3 90 0 84 3ZM90 0 107-1 158 0 107 1Z"/>
-    <path d="M42 11Q54 19 77 5Q58 22 42 11ZM48 9Q57 9 69 5Q51 16 48 9Z"/>
-    <circle cx="97" r="1.6"/><circle cx="164" r="1.8"/>`)}
-  <g class="sun-rays">
-    ${repeat(16,`<path d="M0-50Q-1-41-4-32L0-26 4-32Q1-41 0-50ZM0-40 1.6-32 0-29-1.6-32Z" fill-rule="evenodd"/>
-      <path d="M0-38Q-1-32-2-29L0-25 2-29Z" transform="rotate(11.25)"/>
-      <circle cx="0" cy="-42" r="1" transform="rotate(11.25)"/>`)}
-    <g fill="none" stroke="currentColor">
-      <circle r="30" opacity=".5" stroke-width=".75"/><circle r="24" stroke-width="1.4"/><circle r="16"/>
-      ${repeat(16,'<path d="M0-23Q-5-19 0-17Q5-19 0-23Z" stroke-width=".85"/>')}
-    </g>
-  </g>
-  <circle r="13" fill="#ffcc66"/>
-  <path fill="#fff5bc" d="M0-15Q1-2 11 0Q1 2 0 15Q-1 2-11 0Q-1-2 0-15"/>
-</svg>`
-
-// Draw the name as paths so its proportions and the extended R stay fixed at every size.
-export const wordmark=`<h1 class="wordmark" aria-label="Veer — The Sun Temple">
-  ${crest}
-  <svg class="veer" viewBox="0 0 462 140" aria-hidden="true">
-    <defs>
-      <linearGradient id="gold-leaf" x2="0" y2="1">
-        <stop stop-color="#fff6c5"/><stop offset=".24" stop-color="#ffdf8a"/>
-        <stop offset=".48" stop-color="#fff3bd"/><stop offset=".51" stop-color="#ffdf8a"/>
-        <stop offset=".8" stop-color="#dc923d"/><stop offset=".94" stop-color="#ffe497"/>
-        <stop offset="1" stop-color="#ffcc68"/>
-      </linearGradient>
-      <path id="letter-e" d="M0 14H72Q83 14 88 11L84 38H82Q81 22 68 22H35V62H63Q72 62 78 57L75 82H73Q72 70 61 70H35V111H67Q86 111 92 91H94L87 119H0V116Q13 116 13 104V30Q13 17 0 17Z"/>
-      <g id="lettering">
-        <path d="M1 10H57V13Q42 13 49 29L74 93 98 29Q104 13 87 13V10H117V13Q111 14 106 29L67 128H65L20 29Q13 13 1 13Z"/>
-        <use href="#letter-e" x="122"/><use href="#letter-e" x="223"/>
-        <path fill-rule="evenodd" d="M324 14H378C429 14 429 58 397 72C418 101 436 128 461 128V130Q428 139 405 115L375 77H359V103Q359 116 373 116V119H324V116Q337 116 337 103V30Q337 17 324 17ZM359 22V69Q393 76 393 45Q393 17 359 22Z"/>
-      </g>
-    </defs>
-    <use href="#lettering" y="2.5" fill="#824719" stroke="#582915" stroke-width="1.9"/>
-    <use href="#lettering" fill="url(#gold-leaf)" stroke="#ffecaa" stroke-width=".95"/>
-    <path d="M28 23L67 112M150 20V112M251 20V112M352 20V112M389 76Q424 127 440 126" fill="none" stroke="#ad5b28" stroke-width="1.4" opacity=".61"/>
-    <path d="M26 23L65 112M148 20V112M249 20V112M350 20V112" fill="none" stroke="#fff6c2" stroke-width="1"/>
+// The letters hang from one headline bar, the way Devanagari is written. Drawn as paths so that
+// the joins stay exact at every size.
+const e='<path d="M0 12h25v46h46l-9 21H25v31h58l-10 22H0Z"/>'
+export const wordmark=`<h1 class="wordmark" aria-label="Veer">
+  <svg viewBox="0 -60 540 194" fill="currentColor" aria-hidden="true">
+    <defs><linearGradient id="gold-leaf" gradientUnits="userSpaceOnUse" x1="0" y1="-50" x2="0" y2="134">
+      <stop stop-color="#fff6c5"/><stop offset=".30" stop-color="#ffe08c"/><stop offset=".52" stop-color="#fff0b4"/><stop offset=".56" stop-color="#f4bd58"/><stop offset=".84" stop-color="#c9782c"/><stop offset="1" stop-color="#ffdb86"/>
+    </linearGradient></defs>
+    <g class="bindu" transform="translate(209 -58) scale(1.16)">${bindu}</g>
+    <path class="bar" d="M0 0h540l-9 15H0Z"/>
+    <path d="M12 12h28l27 76 27-76h28L79 132H55Z"/>
+    <g transform="translate(152)">${e}</g><g transform="translate(262)">${e}</g>
+    <path transform="translate(372)" d="M0 12h25v120H0ZM71 12h27v34c0 21-11 34-29 39l37 47H76L36 82V62h20c10 0 15-6 15-16Z"/>
   </svg>
-  <span class="subtitle">The Sun Temple</span>
 </h1>`
 
+// The brass inlay around buttons and panels is one drawing, mirrored.
+const mirror=shape=>shape+'<g transform="scale(-1 1)">'+shape+'</g>'
 export const corner=`<svg class="corner" viewBox="0 0 190 190" aria-hidden="true" fill="currentColor">
   <path d="M2 2H190L46 3H27Q27 27 3 27V46L2 190ZM3 3V25Q25 25 25 3Z" fill-rule="evenodd"/>
   <path d="M8 8Q20 8 10 10Q8 20 8 8ZM17 17Q18 7 7 7Q7 18 17 17Z"/>

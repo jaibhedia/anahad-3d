@@ -42,7 +42,7 @@ for(const [id,{role,line,take=1}] of Object.entries(script.lines)){
   const seconds=Number((stereo.length/(hz*2)).toFixed(3))
   // A compact 25 Hz envelope follows syllables, including pauses, even with voices muted.
   let mouth=''
-  if(role==='Veer'){
+  if(role!=='Narrator'){
     const hop=hz/25
     for(let j=0;j<stereo.length/2;j+=hop){
       const block=clip.subarray(j,j+hop)

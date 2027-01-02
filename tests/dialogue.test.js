@@ -23,13 +23,13 @@ test('camera holds long enough for speech, retaining longer authored shots',()=>
   assert.ok(shotDuration({voice:'challenge',seconds:3.6})>lead+lines.challenge.seconds)
   assert.equal(shotDuration({voice:'found',seconds:2.8}),2.8)
 })
-test('Veer follows his recorded syllables and stays silent for other speakers',()=>{
+test('every character on screen follows the recorded syllables, and the narrator moves no lips',()=>{
   for(const [id,{seconds,role,mouth}] of Object.entries(lines)){
     assert.equal(mouthAt(id,0),0)
     assert.equal(mouthAt(id,lead+seconds+.02),0)
     const values=Array.from({length:Math.ceil(seconds*100)},(_,i)=>mouthAt(id,lead+i/100))
     assert.ok(values.every(v=>v>=0&&v<=1))
-    if(role==='Veer'){
+    if(role!=='Narrator'){
       assert.ok(Math.max(...values)>.5)
       assert.ok(Math.abs(mouth.length-25*seconds)<1.02)
     }else assert.equal(Math.max(...values),0)

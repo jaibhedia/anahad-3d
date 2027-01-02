@@ -19,12 +19,20 @@ if(import.meta.env.PROD&&/^https?:$/.test(location.protocol)&&!Capacitor.isNativ
   if(navigator.onLine&&location.hostname!=='localhost'&&location.hostname!=='127.0.0.1') inject()
 }
 
+// Follow whichever input was used last, so a tablet with a keyboard or a laptop with a
+// touchscreen always shows the controls in the player's hands.
+const root=document.documentElement
+const input=kind=>{if(root.dataset.input!==kind) root.dataset.input=kind}
+input(matchMedia('(pointer:coarse)').matches?'touch':'keys')
+window.addEventListener('pointerdown',e=>input(e.pointerType==='mouse'?'keys':'touch'),true)
+window.addEventListener('keydown',()=>input('keys'),true)
+
 const canvas=document.querySelector('#world')
 const loading=document.querySelector('#loading')
 const game=newGame(undefined,settings.level)
 const keys=new Set(),stick={x:0,y:0}
 let scene,ui,cinema,joystick,stickID,drag,attackHeld=false,attackPressed=false,dashPressed=false,elapsed=0,previous=0,lastLock=-5
-let chargeHeld=false,chargeTap=false,blastHeld=false,blastTap=false,lastEmpty=-5
+let chargeHeld=false,chargeTap=false,blastHeld=false,blastTap=false
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 function stop() {
   keys.clear()
@@ -51,15 +59,15 @@ function onEvent(type,value) {
     case 'message':ui.notify(value);break
     case 'locked':
       if(elapsed-lastLock>3) {
-        ui.notify(game.restoration?'Return to the glowing shrine.':'Defeat the warden to free this shrine.')
+        if(!game.restoration) ui.notify('Defeat the warden first')
         lastLock=elapsed
       }
       break
-    case 'empty':if(elapsed-lastEmpty>1.4) {ui.notify('Out of prana! Sword hits refill it.',1100);lastEmpty=elapsed} ui.lowPrana();break
+    case 'empty':ui.lowPrana();break
     case 'battle':cinema.playFilm('battle');break
     case 'ambush':ui.hideCard();break
     case 'fury':fx.wave(value,value.warden.color,6);fx.burst(value,value.warden.color,32);break
-    case 'interrupted':fx.burst(h,0xf67870,14);ui.notify('Charge broken · Release and try again',1450);break
+    case 'interrupted':fx.burst(h,0xf67870,14);break
     case 'warden':ui.say(value.name.toLowerCase());break
     case 'spawn':fx.gate(value);break
     case 'swing':fx.swing(h,value);break
@@ -70,8 +78,8 @@ function onEvent(type,value) {
     case 'defeat':
       fx.defeat(value)
       if(game.won&&game.practice===null) {remember(game);saveGame(null)}
-      if(game.won) finaleIn=1.7
-      else if(value.boss) {riftIn=2.2;keep()}
+      if(game.won) finaleIn=1.9
+      else if(value.boss) {riftIn=1.9;cue('gaterise');fx.gateRise(rift);keep()}
       break
     case 'cleared':
       fx.restore(sites[value],h,value)
@@ -80,9 +88,9 @@ function onEvent(type,value) {
       fx.hurt(h)
       if(!reduced) ui.hurt()
       break
-    case 'down':ui.quiet();downIn=1.5;break
+    case 'down':ui.quiet();downIn=2.7;break
     case 'block':fx.block(value,h);break
-    case 'perfect':fx.perfect(value);ui.notify('Perfect dodge!',800);break
+    case 'perfect':fx.perfect(value);ui.notify('Perfect',700);break
     case 'deflect':fx.deflect(value);break
     case 'dash':fx.dash(h);break
     case 'crash':fx.crash(value);break
@@ -94,27 +102,25 @@ function onEvent(type,value) {
     case 'orb':case 'fizzle':case 'pop':fx.pop(value);break
     case 'smash':fx.smash(value);if(value.ripple) {fx.ripple(value);cue('ripple',value)} break
     case 'lash':fx.lash(value);break
-    case 'roar':fx.roar(value);ui.notify(value.type==='grahan'?'Shadows answer his call!':'The Senapati calls for reinforcements!',1300);break
+    case 'roar':fx.roar(value);break
     case 'rain':fx.rain(value);break
     case 'meteor':fx.meteor(value);break
     case 'ray':fx.ray(value);break
     case 'volley':fx.volley(value);break
-    case 'enrage':fx.enrage(value);ui.notify('The Eclipse burns with fury!',1900);break
+    case 'enrage':fx.enrage(value);break
     case 'enter':
       cinema.warp(()=>{enterRealm(game);scene.reset();keep();cinema.playFilm('eclipse')})
       break
-    case 'stagger':fx.stagger(value);ui.notify('He is dazed! Strike now!',1500);break
+    case 'stagger':fx.stagger(value);ui.notify('Staggered',1100);break
     case 'invoke':fx.invoke(h);break
     case 'power':
       fx.power(value.i,h,value.struck)
-      if(value.first) {keep();ui.notify('Mastery question ready in the journal',2600)}
-      else ui.notify(sites[value.i].power+'!',930)
+      if(value.first) keep()
       break
     case 'pickup':fx.pickup(value,value.type==='heart'?0xff4a5a:0x4fe0ff);break
     case 'lesson':ui.lesson();break
     case 'treasure':
       fx.burst(treasures[value],0xffcb24)
-      ui.notify('+10 points!',900)
       break
   }
 }
@@ -264,7 +270,7 @@ function tick(now) {
       scene.render(game,elapsed,dt,null,simulated)
       ui.display(scene,dt)
     }
-  }
+  } else if(scene.stale&&!document.hidden) scene.render(game,elapsed,0,null,0) // turned or resized while paused
   score()
   requestAnimationFrame(tick)
 }
@@ -287,19 +293,17 @@ function score() {
   hold('portalloop',game.portal?.open&&!game.realm?Math.max(0,.46*(1-distance(h,rift)/24)):0)
 }
 async function start() {
-  const label=loading.querySelector('small'),bar=loading.querySelector('progress')
+  const bar=loading.querySelector('progress')
   loading.querySelector('p').textContent=[credits.studio,credits.client].filter(Boolean).join('   ·   ')
   let loaded=0
   const paint=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   await loadCast(()=>bar.value=++loaded)
-  label.textContent='Entering the valley'
   await paint()
   scene=createScene(canvas,game)
   bar.value=8
-  label.textContent='Lighting the temples'
   await paint()
   function resetRun() {
-    footfall=0;scene.reset();lastLock=lastEmpty=-5;finaleIn=downIn=riftIn=0;started=true
+    footfall=0;scene.reset();lastLock=-5;finaleIn=downIn=riftIn=0;started=true
   }
   const actions={
     stop,power,reduced,screen:()=>cinema?.kind||'',home:()=>{keep();cinema.home(game.practice===null)},saved:loadGame,
@@ -318,7 +322,7 @@ async function start() {
     },
     celebrate:()=>{cue('unlock');keep();scene.reset();scene.fx.burst(game.hero,0xffcf19,40)},
     restart(){ Object.assign(game,newGame(undefined,settings.level));resetRun();remember(game);saveGame(null) },
-    revive(){ restartAtCheckpoint(game);scene.reset();finaleIn=downIn=riftIn=0;ui.notify('Back on the trail!',1100) }
+    revive(){ restartAtCheckpoint(game);scene.reset();finaleIn=downIn=riftIn=0 }
   }
   ui=buildUI(game,actions)
   cinema=buildCinema(game,scene,ui,actions)
@@ -336,5 +340,5 @@ async function start() {
 }
 start().catch(error=>{
   console.error(error)
-  loading.innerHTML='<div><strong>The valley could not load</strong>Open in a browser with WebGL 2 enabled, or reload to try again.</div>'
+  loading.innerHTML='<div><strong>Veer could not start</strong><p>This browser needs WebGL 2. Turn it on, or try another browser.</p></div>'
 })

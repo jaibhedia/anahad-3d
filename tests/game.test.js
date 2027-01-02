@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {arena,distance,fields,pathX,realm,rift,sites,treasures} from '../src/journey.js'
+import {arena,distance,fields,laneWidth,pathX,realm,rift,sites,treasures} from '../src/journey.js'
 import {CHARGE_TIME,HERO,MOVES,answer,encounters,enterRealm,harm,lessonOf,living,newGame,rank,remaining,restartAtCheckpoint,totalDemons,update,usePower} from '../src/battle.js'
 
 const idle={x:0,z:0}
@@ -282,4 +282,43 @@ test('a hit breaks Thunder until the held input is released, but shielded hits d
       assert.equal(g.hero.act.name,'slam')
     }
   }
+})
+
+test('coins sit on the verge of the trail, inside their own field',()=>{
+  for(const t of treasures) {
+    const off=Math.abs(t.x-pathX(t.z))
+    assert.ok(off>=3&&off<=4.5,'coin at '+t.x+','+t.z+' is '+off.toFixed(1)+' from the trail')
+    assert.ok(fields.some(f=>t.z<f.south&&t.z>f.north))
+  }
+})
+
+test('pressing into a rock at the edge of the clearing keeps Veer still and in bounds',()=>{
+  const g=newGame(3),h=g.hero,z=-20,edge=pathX(z)+laneWidth(z)
+  g.queue=[];Object.assign(h,{x:edge-1.5,z})
+  const rocks=[{x:edge-.2,z:z-.9,r:.8},{x:edge-.2,z:z+.9,r:.8}],seen=[]
+  for(let i=0;i<180;i++) {run(g,{x:1,z:0},1,quiet,rocks);if(i>90) seen.push([h.x,h.z])}
+  const spread=axis=>Math.max(...seen.map(p=>p[axis]))-Math.min(...seen.map(p=>p[axis]))
+  assert.ok(spread(0)<.02&&spread(1)<.02,'moved by '+spread(0)+','+spread(1))
+  assert.ok(h.x<=edge)
+})
+
+test('the swing after a perfect dodge is a finisher',()=>{
+  const g=newGame(1),e=dummy(g)
+  g.hero.riposte=1.5
+  const [log,note]=recorder()
+  run(g,{...idle,attack:true,tap:true},1,note);run(g,idle,90,note)
+  assert.equal(g.hero.riposte,0)
+  const hit=log.find(([t])=>t==='hit')
+  assert.ok(hit&&hit[1].heavy&&hit[1].damage>=HERO.slash4.damage)
+  assert.ok(e.hp<e.max)
+})
+
+test('a warden stands still to speak until somebody hits it',()=>{
+  const g=newGame(1),e=dummy(g,'imp',-6)
+  Object.assign(e,{speech:3.6,wait:0})
+  run(g,idle,60)
+  assert.equal(e.state,'roam')
+  assert.ok(Math.abs(e.z+6)<.3)
+  harm(g,e,1,quiet)
+  assert.equal(e.speech,0)
 })

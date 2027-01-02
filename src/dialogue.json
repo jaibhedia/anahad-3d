@@ -13,7 +13,8 @@
   "challenge": {
     "role": "Senapati",
     "line": "Three shrines alight. And still you stand in my shadow.",
-    "seconds": 5.235
+    "seconds": 5.235,
+    "mouth": "00015dffffecdfc9dfbcffd952448d734affc511087510000000034362fb484434208fffdc844776833312bffd41176334ac8566894799534533100000000000000"
   },
   "answer": {
     "role": "Veer",
@@ -24,7 +25,8 @@
   "armour": {
     "role": "Senapati",
     "line": "You broke my armour. Now face the eclipse.",
-    "seconds": 4.367
+    "seconds": 4.367,
+    "mouth": "00584100027affe51f537dff921fffec413688851000000000110004eff821201afff8212019bde61cffff610211100000000000000000"
   },
   "gate": {
     "role": "Narrator",
@@ -45,7 +47,8 @@
   "grahan": {
     "role": "Grahan",
     "line": "I am Grahan. Even the sun bends to me.",
-    "seconds": 4.345
+    "seconds": 4.345,
+    "mouth": "0affffffbded9685578aeffc9754322121100000000003cf8af84bf963444fff853432224632210100121010000000000000000000000"
   },
   "defiance": {
     "role": "Veer",
@@ -56,7 +59,8 @@
   "shatter": {
     "role": "Grahan",
     "line": "No! The light… it burns!",
-    "seconds": 4.119
+    "seconds": 4.119,
+    "mouth": "000118fffffffac774333332211110000665499abc842211100010000000a95000000dffffffdb9644333221111000000000000"
   },
   "dawn": {
     "role": "Narrator",
@@ -72,7 +76,8 @@
   "briar": {
     "role": "Briar",
     "line": "Run, little leaf. The forest is mine!",
-    "seconds": 3.71
+    "seconds": 3.71,
+    "mouth": "00013afffcb521122233022210230110000000000007b00002fdb8210000065015556fffd95441000000000000000"
   },
   "roots": {
     "role": "Veer",
@@ -83,7 +88,8 @@
   "rampart": {
     "role": "Rampart",
     "line": "One strike, and the ground will break.",
-    "seconds": 3.403
+    "seconds": 3.403,
+    "mouth": "0001fffdec31103cff710003a200000007813920267ffffca7775426cb610005fc83100014300000000000"
   },
   "standing": {
     "role": "Veer",
@@ -94,7 +100,8 @@
   "mirage": {
     "role": "Mirage",
     "line": "Tell me, Veer. Which light is real?",
-    "seconds": 3.741
+    "seconds": 3.741,
+    "mouth": "00133ffffd8adbba687677565541000000000000003bf6024308effd635aa415567beb795231012000000000000000"
   },
   "truth": {
     "role": "Veer",
@@ -139,7 +146,8 @@
   "order": {
     "role": "Senapati",
     "line": "One mortal child? My soldiers will finish this.",
-    "seconds": 4.553
+    "seconds": 4.553,
+    "mouth": "000025affb78bcc747cdfa4cff633364beeffdcc8631000000000005fff821206ffff63967227620000ff55212004200000000000000000000"
   },
   "homecoming": {
     "role": "Narrator",

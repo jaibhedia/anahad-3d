@@ -136,7 +136,7 @@ class Rig:
                 prev[b] = q; rots[b].append(q)
         # Short recoveries can flip the wrist pole in a single frame. Spread the
         # rotation across adjacent keys, preserving the clip endpoints and timing.
-        if self.name == 'Veer' and name in ('dash','cast','blast','slash1','slash4','cut','slam'):
+        if self.name == 'Veer' and name in ('dash','cast','blast','slash1','slash4','cut','slam','defy','answer'):
             for b, track in rots.items():
                 if not b.startswith(('arm','fore','hand')): continue
                 for _ in range(9):

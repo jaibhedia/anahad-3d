@@ -19,10 +19,10 @@ const read=name=>{
   if(!file)throw Error('Missing bundled file '+name)
   return file.code??file.source
 }
-const portrait='data:image/png;base64,'+readFileSync('dist/veer-192.png').toString('base64')
-const licenses=['three','@fontsource/cinzel','@fontsource/nunito'].map(name=>readFileSync('node_modules/'+name+'/LICENSE','utf8')).join('\n')
+const favicon='data:image/png;base64,'+readFileSync('dist/veer-192.png').toString('base64')
+const licenses=['three','@fontsource/cinzel','@fontsource/khand','@fontsource/hind'].map(name=>readFileSync('node_modules/'+name+'/LICENSE','utf8')).join('\n')
 const html=read('index.html').replace(/<link rel="(?:manifest|apple-touch-icon)"[^>]+>/g,'')
-  .replace(/<link rel="icon" href="[^"]+">/,()=>'<link rel="icon" href="'+portrait+'">')
+  .replace(/<link rel="icon" href="[^"]+">/,()=>'<link rel="icon" href="'+favicon+'">')
   .replace(/<link rel="stylesheet" crossorigin href="([^"]+)">/,(_,css)=>'<style>'+read(css)+'</style>')
   .replace(/<script type="module" crossorigin src="([^"]+)"><\/script>/,(_,js)=>
     '<script type="module">'+read(js).replaceAll('</script','<\\/script')+'</script>')

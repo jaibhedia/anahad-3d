@@ -2,6 +2,7 @@ import {chromium} from 'playwright'
 import {existsSync,mkdirSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {createServer} from 'vite'
+import {fields} from '../src/journey.js'
 
 const sizes=[[320,568],[568,320],[375,812],[844,390],[768,1024],[1024,768],[1280,720],[1920,1080],[2560,1440],[3440,1440]]
 const server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'})
@@ -40,7 +41,7 @@ try {
   }
   await check('menu','#screen')
   await page.locator('#chapters').click()
-  await page.locator('.valley img').evaluate(img=>img.decode())
+  assert.ok(await page.locator('.valley .line').count()>6,'the map should draw its contours')
   await check('atlas','#panel')
   for(const [width,height] of sizes) {
     await page.setViewportSize({width,height})
@@ -48,7 +49,7 @@ try {
       await page.locator('[data-stage="'+i+'"]').click()
       const overflow=await page.locator('#panel').evaluate(e=>e.scrollHeight-e.clientHeight)
       if(overflow>1)errors.push(['level '+i,width,height,overflow])
-      assert.equal(await page.locator('#travel').textContent(),'Practise level '+(i+1))
+      assert.equal(await page.locator('#panel-title').textContent(),fields[i].name)
     }
   }
   await page.keyboard.press('Escape')

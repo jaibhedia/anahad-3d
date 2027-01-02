@@ -21,6 +21,7 @@ def build(names):
         R, F = veer.build() if name == 'veer' else getattr(demons, name)()
         model = sculpt.assemble(F, R)
         if name == 'veer': veer.expressions(model, F)
+        else: demons.jaw(model, F)
         getattr(motion, 'hero' if name == 'veer' else name)(R)
         rig.export(R, root/f'src/cast/{name}.glb'); done.append(R)
         print(name, 'clips', *R.clips, 'bytes', (root/f'src/cast/{name}.glb').stat().st_size)

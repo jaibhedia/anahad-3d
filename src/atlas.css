@@ -1,86 +1,39 @@
-#panel.atlas{width:max-content;max-width:96vw;max-height:96dvh;overflow:auto;background:#061b23}
-#panel.atlas .paper{display:flex;align-items:stretch;padding:0;position:relative;isolation:isolate}
-.atlas .panel-gilt{z-index:2;pointer-events:none}
-.valley{position:relative;align-self:center;width:min(55vw,86dvh,870px);aspect-ratio:1;isolation:isolate;overflow:hidden}
-.valley img,.valley svg,.valley:after{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.valley:after{content:'';box-shadow:inset 0 0 42px 9px #0118249e;z-index:1}
-.valley svg{filter:drop-shadow(0 1px 2px #351605)}
-.valley path{fill:none;stroke:#fff2d7b0;stroke-width:5;stroke-linecap:round;stroke-dasharray:2 15}
-.valley .lit{stroke:#ffed93;stroke-width:7;stroke-dasharray:3 12}
-.stop{position:absolute;transform:translate(-50%,-50%);width:clamp(46px,5.8vmin,74px);aspect-ratio:1;display:grid;place-items:center;z-index:2}
-.stop span{width:82%;height:82%;border-radius:100%;display:grid;place-items:center;font:800 clamp(15px,2.3vmin,28px) var(--serif);background:#102532;color:#f7ddaf;border:1px solid #f4bd68;box-shadow:inset 0 0 0 3px #152532,0 2px 6px #0a111d,0 0 0 2px #422312}
-.stop.done span{background:#146755}
-.stop[aria-pressed=true] span{background:#ffce70;color:#421a0d;box-shadow:inset 0 0 0 2px #743812,0 0 0 2px #ffedb4,0 0 24px 6px #ff9f20}
-.stop[aria-pressed=true]:after{content:'';position:absolute;inset:-3px;border:1px solid #ffefbd;transform:rotate(45deg);border-radius:25%}
-@media(prefers-reduced-motion:no-preference){.stop[aria-pressed=true]:after{animation:signal 2s ease-in-out infinite alternate}@keyframes signal{to{transform:rotate(45deg) scale(1.16);opacity:.45}}}
-.itinerary{width:clamp(326px,35vw,660px);padding:clamp(30px,5vmin,85px) 3vw clamp(14px,3vmin,38px);align-self:center}
-.atlas-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:1em -12px .5em}
-.atlas-heading button{font:32px Georgia;color:#eac995;min-width:40px;min-height:44px}
-#panel.atlas h1{font-size:clamp(22px,2.4vw,48px);margin:0}
-.atlas-foe{font:700 clamp(13px,1.2vw,24px) var(--serif);color:#f4c580}
-.itinerary p{font-size:clamp(15px,1.32vw,25px);margin:1.35em 0;text-wrap:pretty}
-.teaching{display:flex;gap:10px;align-items:center;justify-content:center;padding:.8em 0;border-block:1px solid #ffd98a4a;margin-bottom:1.5em;color:#ffdfa0;font-size:clamp(15px,1.2vw,23px)}
-.teaching small{color:#b0d6cb;padding-left:.75em;border-left:1px solid #d7c39077}
-.atlas .text-link{margin:4px auto 0}
-.itinerary .primary{font-size:clamp(15px,1.28vw,28px)}
-#panel.notebook{width:min(94vw,620px)}
-.memory{text-align:left;display:flex;align-items:center;gap:16px;border-top:1px solid #d39c5045;padding:12px 0}
-.memory .icon{width:34px;height:34px;color:#fad587}
-.memory span,.memory small{display:block;font-size:15px;margin-top:.23em}
-.memory small{color:#90decb;font-size:13px}
-.memory strong{color:var(--gold);font:800 17px var(--serif)}
-.memories{margin-bottom:14px}
-@media(orientation:portrait),(max-width:680px) and (min-height:545px) {
-  #panel.atlas .paper{flex-direction:column}
-  .valley,.itinerary{width:min(92vw,51dvh,680px)}
-  .itinerary{padding:14px 20px 8px}
-  .atlas-heading{margin:-4px -12px 0}
-  .itinerary p{margin:10px 0;font-size:clamp(14px,1.65dvh,21px)}
-  .itinerary .teaching{margin-bottom:10px;padding:.45em 0}
-  .atlas .exit{background:#042130cd}
+.atlas .frame{width:max-content;max-width:100%}
+.atlas .paper{flex-direction:row;justify-content:center;gap:2.4vw;padding:1.1rem 2.2rem 1.1rem 1.1rem}
+.valley{position:relative;flex:none;width:min(52vw,100dvh - var(--top) - var(--bottom) - 5rem);aspect-ratio:1;background:radial-gradient(circle at 62% 40%,#3c2668,#1a0f30 72%);box-shadow:inset 0 0 0 1.5px #c98f45,inset 0 0 3rem #0009}
+.valley svg:first-child{position:absolute;inset:0;width:100%;height:100%}
+.line{fill:none;stroke:#ffd89a;stroke-opacity:.17;stroke-width:1.4}
+.line.index{stroke-opacity:.38;stroke-width:1.9}
+.trail{fill:none;stroke:#ffe9c48c;stroke-width:5;stroke-linecap:round;stroke-dasharray:1 15}
+.trail.lit{stroke:#ffc24a;stroke-width:8;stroke-dasharray:1 13}
+.traveller{fill:#fff6cf;filter:drop-shadow(0 0 12px #ffbf2f)}
+.stop{position:absolute;width:max(46px,3.9rem);aspect-ratio:1;transform:translate(-50%,-50%);display:grid;place-items:center;border-radius:50%;border:2.5px solid transparent;color:#ffe7ae;background:var(--enamel) padding-box,var(--rim) border-box;box-shadow:0 0 0 1px #3a1a18,0 4px 10px #000a;transition:scale .18s}
+.stop .icon{width:48%;height:48%}
+.stop.done{background:radial-gradient(circle at 42% 24%,#55c88a,#12684a 55%,#05352a) padding-box,var(--rim) border-box}
+.stop[aria-pressed=true]{scale:1.18;color:#fff6d8;background:radial-gradient(circle at 42% 26%,#ff9c4a,#c3341f 46%,#5e1220) padding-box,var(--rim) border-box;box-shadow:0 0 0 1px #3a1a18,0 0 1.5rem #ffae3bb3}
+.itinerary{width:20rem;flex:none;display:flex;flex-direction:column;align-items:center}
+.itinerary h1{padding:0!important}
+#panel.atlas h1{margin-bottom:.2rem}
+#panel .atlas-foe{opacity:.8;margin-bottom:1.1rem}
+.teaching{display:flex;align-items:center;justify-content:center;gap:.7rem;width:100%;padding:.8rem 0;font:600 1.1rem/1.2 var(--title);margin-bottom:1.3rem;border-block:1px solid;border-image:linear-gradient(90deg,transparent,#ffce77 25% 75%,transparent) 1}
+.teaching .icon{color:var(--gold)}
+.teaching small{font:400 1rem/1 var(--body);opacity:.7}
+.itinerary .text-link{margin-top:.3rem}
+.notebook .frame{width:min(44rem,100%)}
+.memories{width:100%;margin-bottom:1.4rem}
+.memory{display:flex;align-items:flex-start;gap:1.2rem;border-bottom:1px solid #ffd37a2e;padding:.8rem 0;text-align:left}
+.memory.sealed{opacity:.4;align-items:center}
+.memory>.icon{width:2rem;height:2rem;color:var(--gold)}
+.memory strong{display:block;font:600 1.12rem/1.3 var(--title)}
+.memory span{display:block}
+.memory small{font-size:1rem;color:var(--gold)}
+@media(orientation:portrait){
+  .atlas .paper{flex-direction:column;gap:1rem;padding:.9rem .9rem 1.1rem}
+  .valley{width:min(calc(100vw - 2*var(--left) - 5.6rem),46dvh);margin-top:2.2rem}
+  .atlas .exit{background:#1a0f30cc;border-radius:50%}
+  #panel .atlas-foe{margin-bottom:.6rem}
+  .teaching{padding:.5rem 0;margin-bottom:.8rem}
 }
-@media(max-height:570px) and (orientation:landscape){
-  .valley{width:min(45vw,89dvh)}
-  .itinerary{width:min(48vw,480px);padding:15px 2.4vw 6px}
-  .itinerary .eyebrow{font-size:10px;letter-spacing:.1em}
-  .atlas-heading{margin:-10px -12px -3px}
-  #panel.atlas h1{font-size:19px}
-  .itinerary p{margin:8px 0;font-size:14px;line-height:1.25}
-  .itinerary .teaching{margin:6px 0;padding:5px 0;font-size:13px}
-  .atlas .primary,.atlas .text-link{min-height:37px;margin:0;padding:6px 14px;font-size:13px}
-  .atlas .exit{width:34px;height:34px}
-}
-/* Keep the inset ornaments inside the scrolling content. */
-.atlas .paper:before{top:4px}
-.atlas .paper:after{top:calc(100% - 6px)}
-.atlas .exit{z-index:3}
-.valley svg{filter:drop-shadow(0 1px 2px #220f07) drop-shadow(0 0 1px #000)}
-.valley path{stroke-width:7;stroke:#fff1ce;stroke-dasharray:1 16}
-.valley .lit{stroke:#ffdb5f;stroke-width:10}
-@media(orientation:portrait) and (max-height:750px){
-  .valley{width:min(90vw,46dvh)}
-  .itinerary{width:min(90vw,385px);padding:8px 11px 0}
-  .atlas .eyebrow{display:none}
-  .itinerary p{line-height:1.3;margin:6px 0}
-  .itinerary .teaching{padding:4px 0;margin:6px 0;font-size:14px}
-  .atlas .primary,.atlas .text-link{min-height:42px;margin:0 auto;padding:6px 12px}
-  .atlas-heading{margin:-6px -10px -4px}
-  #panel.atlas h1{font-size:19px}
-}
-@media(max-height:605px) and (orientation:portrait){
-  .valley{width:40dvh}
-  .itinerary p{font-size:13.5px}
-  .atlas .exit{width:34px;height:34px}
-  .itinerary{padding-bottom:5px}
-}
-@media(max-height:570px) and (orientation:landscape){
-  .atlas .text-link{margin-inline:auto}
-}
-@media(max-height:355px) and (orientation:landscape){
-  .atlas .eyebrow{display:none}
-  .itinerary p{font-size:13px}
-  .itinerary{padding-top:8px}
-  .atlas .exit{left:3px;background:#042130cd}
-}
-.traveller{filter:drop-shadow(0 0 12px #ffbf2f)}
+@media(max-height:430px) and (orientation:landscape){.atlas .paper{padding:.5rem 1.6rem .5rem .5rem}.valley{width:min(46vw,100dvh - var(--top) - var(--bottom) - 2.2rem)}.teaching{padding:.4rem 0;margin-bottom:.5rem}#panel .atlas-foe{margin-bottom:.4rem}.itinerary{width:16.5rem}}
+@media(max-width:350px){.atlas .gilt{min-width:0;padding:0 2.8rem}.itinerary{width:100%}.atlas .frame{width:100%}}
 @media(prefers-reduced-motion:reduce){.traveller{display:none}}

@@ -1,7 +1,7 @@
 """Clay for the cast: signed distance fields meshed with surface nets, plus swept
 locks, lathes and decals. Blender space: Z up, characters face +Y, right is +X.
 """
-import bpy, math
+import bpy, math, sys
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -12,7 +12,7 @@ def A(*v): return np.array(v, float)
 def unit(v):
     v = np.asarray(v, float)
     return v / max(1e-9, np.linalg.norm(v))
-def rgb(c): return A(c >> 16, (c >> 8) & 255, c & 255) / 255
+def rgb(c): return np.asarray(c, float) if not isinstance(c, int) else A(c >> 16, (c >> 8) & 255, c & 255) / 255
 def mix(a, b, t): return a + (b - a) * t
 def smooth(e0, e1, x):
     t = np.clip((x - e0) / (e1 - e0), 0, 1)
@@ -59,11 +59,24 @@ def block(c, half, r=.02, rot=None):
     m = np.linalg.norm(half); f.box = (c - m, c + m)
     return f
 
+def muscle(a, b, r, off=0, flat=1, over=.5):
+    """A spindle laid along a limb from a to b, pushed out by `off`. `over` rounds its ends past the points."""
+    a, b = np.asarray(a, float) + off, np.asarray(b, float) + off; d = unit(b-a); e = unit(np.cross(d, A(0,1,0) if abs(d[1]) < .9 else A(1,0,0)))
+    return ball((a+b)/2, (r, r*flat, np.linalg.norm(b-a)/2 + r*over), np.stack([e, np.cross(d, e), d], 1))
+def mottle(V, scale, seed=0):
+    """Cheap smooth blotches between 0 and 1."""
+    p = np.asarray(V)*scale + seed
+    w = p + 1.3*np.sin(p[:, [1,2,0]]*1.7 + seed)
+    return np.clip(.5 + .5*(np.sin(w[:,0]+w[:,1]*.6)*np.sin(w[:,1]*1.3-w[:,2]*.7) + .5*np.sin(w[:,2]*2.1+w[:,0]*1.9)*np.sin(w[:,1]*2.3)), 0, 1)
+
 class Clay:
     def __init__(self): self.ops = []
     def add(self, f, k=.05): self.ops.append((1, f, k)); return self
     def cut(self, f, k=.02): self.ops.append((-1, f, k)); return self
     def keep(self, f, k=.02): self.ops.append((0, f, k)); return self
+    def relief(self, f):
+        """Displace the surface built so far. Positive values press inwards, so folds and seams are creases."""
+        self.ops.append((2, f, 0)); return self
     def both(self, make, k=.05, cut=False):
         for s in (-1, 1): (self.cut if cut else self.add)(make(s), k)
         return self
@@ -72,6 +85,7 @@ class Clay:
         for op, f, k in self.ops:
             v = f(p)
             if d is None: d = v; continue
+            if op == 2: d = d + v; continue
             if op == 1:
                 h = np.maximum(k - np.abs(d - v), 0) / k; d = np.minimum(d, v) - h*h*k/4
             else:
@@ -130,15 +144,18 @@ def surface_nets(F, lo, h, field):
 
 # ---------------------------------------------------------------- the figure under construction
 MATTE, SATIN, METAL, GLOW = (0, 0), (.35, 0), (1, 0), (0, 1)
+# What a surface is made of. The game's shader gives each one its own grain and sheen.
+KINDS = dict(plain=0, cloth=.2, fur=.3, leather=.4, bone=.5, skin=.6, hide=.7, hair=.8, crest=.9, eye=1)
+STRANDS = ('fur', 'hair', 'crest')
 class Figure:
-    def __init__(self, name): self.name = name; self.parts = []
-    def put(self, V, F, color, bones, mat=MATTE, power=5, open_=False):
+    def __init__(self, name): self.name = name; self.parts = []; self.kind = 'plain'
+    def put(self, V, F, color, bones, mat=MATTE, power=5, open_=False, along=0):
         V = np.asarray(V, float)
         C = color(V) if callable(color) else np.broadcast_to(rgb(color) if isinstance(color, int) else color, (len(V), 3))
         F = [tuple(int(i) for i in f) for f in F]
         # Point closed shapes outwards so the occlusion rays leave the surface.
         if not open_ and sum(V[f[0]] @ np.cross(V[f[i]], V[f[i+1]]) for f in F for i in range(1, len(f)-1)) < 0: F = [f[::-1] for f in F]
-        self.parts.append(dict(V=V, F=F, C=np.array(C, float), mat=mat, bones=bones, power=power, open=open_))
+        self.parts.append(dict(V=V, F=F, C=np.array(C, float), mat=mat, bones=bones, power=power, open=open_, kind=KINDS[self.kind], along=along))
     def clay(self, clay, color, bones, mat=MATTE, h=.016, ratio=.6, power=5):
         V, F = clay.mesh(h)
         if ratio < 1: V, F = decimate(V, F, ratio)
@@ -159,7 +176,13 @@ class Figure:
                 C.append(mix(c0, c1, u[i]))
         F = [tuple((i*n+j, i*n+(j+1)%n, (i+1)*n+(j+1)%n, (i+1)*n+j)) for i in range(len(P)-1) for j in range(n)]
         F += [tuple(range(n))[::-1], tuple(range((len(P)-1)*n, len(P)*n))]
-        self.put(V, F, np.array(C), bones, mat)
+        if self.kind in STRANDS:
+            # Hair keeps a round-the-lock coordinate in place of a metal value.
+            around = np.tile(np.abs(np.arange(n)/n*2 - 1), len(P))
+            mat = np.c_[around, np.zeros(len(around))]
+            flow = np.repeat([unit(t) for t in T], n, 0)
+        self.put(V, F, np.array(C), bones, mat, along=np.repeat(u, n)); self.parts[-1]['ring'] = n
+        if self.kind in STRANDS: self.parts[-1]['flow'] = flow
     def tube(self, pts, r, color, bones, mat=METAL, n=6, closed=False, seg=1):
         P = np.asarray(pts, float) if seg == 1 else spline(pts, seg)
         R = np.broadcast_to(r, len(P)) if np.isscalar(r) else np.interp(np.linspace(0,1,len(P)), np.linspace(0,1,len(r)), r)
@@ -246,12 +269,36 @@ def assemble(fig, rig=None, scale=1.0):
             lit += w if hit is None else w*min(1, (hit/(.42*size))**.8)*.8
         return lit/max(tot, 1e-6)
     for i, (p, n) in enumerate(zip(V, N)): ao[i] = max(exposure(p, n), exposure(p, -n)) if sides[i] else exposure(p, n)
+    # A few rays per point leave speckles. Relax the shade across neighbouring points.
+    E = np.empty(len(me.edges)*2, int); me.edges.foreach_get('vertices', E); E = E.reshape(-1, 2)
+    for _ in range(4):
+        total = np.bincount(E[:,0], ao[E[:,1]], len(V)) + np.bincount(E[:,1], ao[E[:,0]], len(V)); near = np.bincount(E.ravel(), minlength=len(V))
+        ao = np.where(near > 0, ao*.35 + .65*total/np.maximum(near, 1), ao)
+    # Locks of hair pass through each other. Share their shade around and along the strand.
+    o = 0
+    for p in fig.parts:
+        m = len(p['V'])
+        if p.get('ring') and 'flow' in p:
+            q = ao[o:o+m].reshape(-1, p['ring']); mean = np.pad(q.mean(1), 1, mode='edge'); mean = (mean[:-2] + 2*mean[1:-1] + mean[2:])/4
+            ao[o:o+m] = (q*.25 + mean[:, None]*.75).ravel()
+        o += m
     k = np.where(M[:, 1] > .5, 1, .5 + .5*smooth(.12, .85, ao))[:, None]
     C = np.clip(C * k**A(.8, 1, .92), 0, 1)
+    # Strand direction rides in the colour of the hair, and its pigment in the unused glow value.
+    o = 0
+    for p in fig.parts:
+        m = len(p['V'])
+        if 'flow' in p:
+            M[o:o+m, 1] = np.clip(C[o:o+m].max(1)/.30, 0, 1); v = np.clip(p['flow']*.5 + .5, 0, 1)
+            C[o:o+m] = np.where(v <= .0031308, v*12.92, 1.055*np.maximum(v, 1e-6)**(1/2.4) - .055)
+        o += m
     col = me.color_attributes.new(name='Paint', type='BYTE_COLOR', domain='POINT')
     col.data.foreach_set('color_srgb', np.c_[C, np.ones(len(C))].ravel())
     uv = me.uv_layers.new(name='Finish'); li = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', li)
     uv.data.foreach_set('uv', np.c_[M[li, 0], 1 - M[li, 1]].ravel())
+    detail = np.concatenate([np.c_[np.full(len(p['V']), p['kind']), np.broadcast_to(p['along'], len(p['V']))] for p in fig.parts])
+    uv = me.uv_layers.new(name='Detail')
+    uv.data.foreach_set('uv', np.c_[detail[li, 0], 1 - detail[li, 1]].ravel())
     me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
     ob = bpy.data.objects.new(fig.name + 'Mesh', me); bpy.context.collection.objects.link(ob)
     groups = {b: ob.vertex_groups.new(name=b) for b in rig.order} if rig else {}
@@ -275,5 +322,7 @@ def assemble(fig, rig=None, scale=1.0):
     me.materials.append(mat)
     if rig: ob.parent = rig.object; ob.modifiers.new('Rig', 'ARMATURE').object = rig.object
     else: ob.name = fig.name
+    if '--parts' in sys.argv:
+        for p in sorted(fig.parts, key=lambda p: -len(p['F']))[:14]: print('   ', len(p['F']), p['bones'], p['kind'])
     print(f'{fig.name}: {len(V)} vertices, {sum(len(f)-2 for f in F)} triangles')
     return ob

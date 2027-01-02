@@ -4,7 +4,7 @@ export {lines}
 export const lead=.16
 export const shotDuration=shot=>Math.max(shot.seconds,lead+lines[shot.voice].seconds+.23)
 
-// Sample Veer's recorded voice at the same point as the camera, even with audio muted.
+// Sample a speaker's recorded voice at the same point as the camera, even with audio muted.
 export function mouthAt(id,elapsed) {
   const {mouth,seconds}=lines[id]
   const t=elapsed-lead

@@ -53,7 +53,7 @@ export const inField=(i,z)=>z>=fields[i].north&&z<=fields[i].south
 // The wardens are fictional. Each codex entry shares its site's museum or heritage source.
 export const trials = [
   {
-    name:'Briar', hp:160, type:'imp', color:0x54ffe0, tactic:'Fast pursuit. Dodge sideways.',
+    name:'Briar', hp:160, type:'imp', color:0x54ffe0,
     quest:'The mountain bearer', goal:'Cast Healing Leaf',
     story:'A painting made around 1790 tells the story in two moments. Above, Hanuman flies with the peak. Below, he brings its herbs to Rama and Lakshmana.',
     question:'Who receives the herbs in the painting?',
@@ -61,7 +61,7 @@ export const trials = [
     hint:'Look at the two brothers in the second moment.'
   },
   {
-    name:'Rampart', hp:280, type:'brute', color:0xffac52, tactic:'Leave the circle. Dash through the ripple.',
+    name:'Rampart', hp:280, type:'brute', color:0xffac52,
     quest:'A city of stone', goal:'Raise Stone Shield',
     story:'Between the 14th and 16th centuries, travellers wrote about the palaces and temples at Hampi. It was the last capital of the Vijayanagara Empire.',
     question:'Which empire made Hampi its capital?',
@@ -69,7 +69,7 @@ export const trials = [
     hint:'The name begins with V.'
   },
   {
-    name:'Mirage', hp:235, type:'caster', color:0xf28aff, tactic:'Slash to return the orbs.',
+    name:'Mirage', hp:235, type:'caster', color:0xf28aff,
     quest:'First light on the coast', goal:'Release Sun Burst',
     story:'On the coast of Odisha, sunlight reaches Konark from across the Bay of Bengal. Its builders gave the temple the shape of Surya’s chariot, with rows of stone wheels along the base.',
     question:'Which body of water lies off the coast of Konark?',
@@ -109,7 +109,17 @@ export function ground(x,z) {
   const meadow = edge*edge*(1.2+.82*Math.sin(x*.37+z*.26)+.58*Math.cos(z*.38-x*.24))
   return (meadow+elevation)*clamp((z+117)/12,0,1)
 }
+// Veer and the demons stay on the clearing either side of the trail. It opens out around the arena.
+export const laneWidth=z=>11+3*clamp((-z-112)/6,0,1)
+export function confine(p,i,pad=0) {
+  p.z=clamp(p.z,fields[i].north,fields[i].south)
+  const middle=pathX(p.z),half=laneWidth(p.z)-pad
+  p.x=clamp(p.x,middle-half,middle+half)
+}
+// Coins mark the verge of the trail, left and right in turn, where they can be seen and reached.
 export const treasures = [
-  [6.4,-7],[-8,-17],[14,-23],[-14,-33],[6,-39],[-19,-54],
-  [-2,-58],[-18,-72],[12,-75],[18,-94],[0,-103],[14,-110],[-8,-114],
-].map(([x,z])=>({x,z}))
+  [-7,3.1],[-12.5,-3.2],[-17,3.3],[-21.5,-4.2],
+  [-38,3.1],[-43,-3.2],[-48,3.2],[-53.5,3.6],
+  [-74.5,-3.2],[-79.5,3.2],[-84.5,-3.4],[-89.5,3.2],
+  [-112.5,-3.2],
+].map(([z,side])=>({x:+(pathX(z)+side).toFixed(2),z}))

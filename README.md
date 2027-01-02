@@ -8,9 +8,9 @@ Press any key or tap the cover to reach the main menu. Choose a difficulty with 
 
 Progress is saved in the browser at every checkpoint, so **Continue** works after a reload. Finishing the game shows a rank from C to S, based on time, falls, hits taken, perfect dodges, best combo and coins.
 
-**Valley Map** shows the four stops on the trail. Select a marker or use the arrow keys to see each level’s story and practise it with the earlier powers unlocked. Practice leaves the campaign checkpoint, best score and learned teachings alone. In a campaign the map opens after each shrine and from the journal. Only the next level advances the story.
+**Valley Map** shows the four stops on the trail. Select a marker or use the arrow keys to choose a level and practise it with the earlier powers unlocked. Practice leaves the campaign checkpoint, best score and learned teachings alone. In a campaign the map opens after each shrine and from the journal. Only the next level advances the story.
 
-**What you learned** collects the four teachings. Read it after victory or open **Saved teachings** on the main menu’s map. The journal stays on this device when you finish or restart. A new journey starts with Veer at level 1. Clearing app or browser storage removes the journal and the checkpoint.
+**Teachings** collects the four lessons. Read them after victory or from the main menu’s map. The journal stays on this device when you finish or restart. A new journey starts with Veer at level 1. Clearing app or browser storage removes the journal and the checkpoint.
 
 Each field has an entrance, its own travel boundaries and a shrine. Move deeper into the courtyard and pavilion to find the later waves. The warden appears when you approach the shrine after the last wave. Defeat the warden to restore daylight, then answer the shrine’s question to learn a power and unlock the next field.
 
@@ -23,13 +23,13 @@ Veer is a Sadhak, a student of the sword. He starts at level 1 and gains a level
 | III · Sun Pavilion | Mirage fires three orbs, then five. Swing to reflect them. | Sun Burst | Which body of water lies off the coast of Konark? |
 | IV · Sun Temple | Defeat the Senapati, then face Grahan beyond the Eclipse Gate. | Sun Blade | The eclipse question between the two fights is required. |
 
-Follow the glowing book marker or wander off the trail to collect gold coins. Demons ambush each stretch of trail. They climb out of shadow gates at random places and in a random order, so no two runs play the same. Clear them all, then walk up to the glowing shrine to read its story and try a quiz. Wrong answers give hints. There is no timer or penalty.
+Follow the shrine marker or wander off the trail to collect gold coins. Demons ambush each stretch of trail. They climb out of shadow gates at random places and in a random order, so no two runs play the same. Clear them all, then walk up to the glowing shrine to read its story and try a quiz. Wrong answers give hints. There is no timer or penalty.
 
 **Demons.** Imps circle, then leap with both claws. Brutes ignore light cuts and slam a mace into the red circle. Sorcerers keep their distance and throw shadow orbs. Grahan’s Senapati commands the army. He smashes, sweeps, charges, throws fans of orbs and calls for help. Hit him hard enough and he is dazed.
 
-**The Eclipse Gate.** When the Senapati falls, a gate rises inside the temple. Its lesson about eclipses lights the Sun Blade, and then every sword swing throws a wave of light. Step through to reach an island under a stolen sun and face Grahan, the Eclipse. He sends ripples to dash through, spirals of orbs, a sweeping ray and falling stars, and grows furious at half health.
+**The Eclipse Gate.** When the Senapati is beaten he kneels, and a gate rises behind him. Its lesson about eclipses lights the Sun Blade, and then every sword swing throws a wave of light. Step through to reach an island under a stolen sun and face Grahan, the Eclipse. He sends ripples to dash through, spirals of orbs, a sweeping ray and falling stars, and grows furious at half health.
 
-**Fighting.** Hold attack for a four part combo: two cuts, a spin and a leaping smash that calls down lightning. Each swing steps towards the demon you are facing. Dash away in the last quarter second for a perfect dodge, which slows time and refills prana. Cut a shadow orb to send it back to its owner.
+**Fighting.** Hold attack for a four part combo: two cuts, a spin and a leaping smash that calls down lightning. Each swing steps towards the demon you are facing and stays on it through the combo. Dash away in the last quarter second for a perfect dodge, which slows time, refills prana and turns your next swing into a finisher. Heavy blows throw lighter demons into the air. The camera turns to find demons behind you unless you are steering it. Cut a shadow orb to send it back to its owner.
 
 | Action | Keyboard or mouse | Touch |
 | --- | --- | --- |
@@ -71,13 +71,15 @@ The valley and its magic are fictional. The first checkpoint tells an episode fr
 
 Run `npm ci`, then `npm run dev`. Run `npm run build` to regenerate the web distribution and the self-contained HTML file. All sound effects, visual assets, fonts and code ship locally. Sound starts after keyboard, mouse or touch input.
 
-The code is split by job. `src/battle.js` holds every combat rule and has no graphics, so it runs in tests. `src/moves.json` holds timings, damage and reach, and both the rules and the Blender animations read it. `src/figure.js` blends the animation clips and simulates cloth. `src/combat.js` draws the effects. `src/realm.js` builds the gate and the island behind it. `src/post.js` adds bloom and grading. `src/films.js` holds the cutscenes and the character gallery. `src/cinema.js` coordinates them with the menus. `src/air.js` draws the valley’s sunbeams, flickering lamps, leaves, fireflies and drifting petals.
+The controls follow whichever input was used last, so a tablet with a keyboard or a laptop with a touchscreen shows the right ones. All sizes come from one unit in `src/style.css`.
+
+The code is split by job. `src/battle.js` holds every combat rule and has no graphics, so it runs in tests. `src/moves.json` holds timings, damage and reach, and both the rules and the Blender animations read it. `src/figure.js` blends the animation clips and simulates cloth. `src/combat.js` draws the effects. `src/realm.js` builds the gate and the island behind it. `src/post.js` adds bloom, grading and the bent light around heavy blows. `src/films.js` holds the cutscenes, the character gallery and the live scenes behind the title, defeat and victory screens. `src/cinema.js` coordinates them with the menus. `src/air.js` draws the valley’s sunbeams, flickering lamps, leaves, fireflies and drifting petals.
 
 Run `npm run test:layout` to exercise the menu, map and victory screen at ten viewport sizes. Run `npm test` for the level rules. One test finishes the whole campaign with a simple bot on 45 different random seeds. Another checks that every animation lasts as long as the rules expect. To run the browser playthrough, install Playwright Chromium, build the game, and start the development server at `http://127.0.0.1:5173`. Run `npm run test:browser` from a second terminal. Screenshots go to `playwright-report/`. The browser test checks the standalone build offline, then runs through the level using a controlled clock with the development server.
 
 ## Installing and testing on mobile
 
-The opening eclipse and progress bar are in `index.html`. Set `studio` and `client` in [credits.json](src/credits.json) before building to credit the studio and client on the loading screen. Blank fields stay hidden.
+The opening emblem and progress bar are in `index.html`. Set `studio` and `client` in [credits.json](src/credits.json) before building to credit the studio and client on the loading screen. Blank fields stay hidden.
 
 Serve the contents of `dist/` from HTTPS or localhost. The first online visit installs a service worker and caches the local game, including models and audio. After installation, reopen the same URL offline. On iPhone or iPad, use Safari’s **Add to Home Screen**. The web app supports portrait and landscape play. The downloaded `Veer.html` also works separately from the hosted PWA.
 
@@ -89,15 +91,13 @@ Run `npm run mobile` to build, sync the included Capacitor projects, then produc
 
 ## Art
 
-The opening and main menu place Veer beside the Forest Shrine. Victory brings back the sun. A fall on the trail and a fall in the Eclipse each have their own illustration. The [five paintings and their generation prompts](src/paintings/README.md) are in the project. The game draws the lettering, ornaments and moving details separately. The character gallery and cutscenes use the live 3D level with separate character poses. Combat stays paused while the menus, gallery or cutscenes are open.
+There are no painted or stock images. The title, defeat and victory screens are staged live in the game world by `stageShot` in `src/films.js`, so they always show the real character. Combat stays paused while the menus, gallery or cutscenes are open.
 
-The scenery and icons are built in code. Veer and the demons are sculpted, rigged and animated in Blender by the scripts in [scripts/blender](scripts/blender). The editable [full cast scene](models/Cast.blend) and the [game model](src/cast/veer.glb) were rebuilt through Blender MCP. The Senapati keeps the internal asset ID `king` and has a 4.2 second command gesture. Veer has 20 skeletal clips including the hand-to-heart gesture and a moment of relief. Three face shapes control blinks, expression and speech. After changing a model, a pose or `src/moves.json`, rebuild with `npm run cast`, which needs Blender 5 on your path. To build through Blender MCP instead, use the command at the top of [scripts/build-cast.py](scripts/build-cast.py).
+The lettering hangs from a single headline bar, as Devanagari does. The crescent and dot above it are a chandrabindu and also the eclipse. Both are drawn in `src/menuArt.js`, along with the brass inlay on the buttons and panels. The glyphs in `src/icons.js` share one 48 unit grid and a single colour. `src/contours.js` traces the height lines of the map. Run `npm run icons` to redraw the web, Android and iOS icons from the emblem.
 
-The portrait in [public/veer.png](public/veer.png) was created with the built-in image generation tool using this prompt.
+The scenery and icons are built in code. Veer and the demons are sculpted, rigged and animated in Blender by the scripts in [scripts/blender](scripts/blender). The editable [full cast scene](models/Cast.blend) and the [game model](src/cast/veer.glb) come from those scripts. The Senapati keeps the internal asset ID `king` and has a 4.2 second command gesture. Each spoken scene has its own performance, timed to the recording, so gestures land on the words. Veer’s three face shapes control blinks, expression and speech, and every demon has a jaw that follows its voice. Each surface names what it is made of (cloth, leather, skin, hair or metal) in a second set of UVs, and `src/paint.js` shades it accordingly without any textures. After changing a model, a pose or `src/moves.json`, rebuild with `npm run cast`, which needs Blender 5 on your path. Without it, run the build script through `uv run --python 3.13 --with bpy --with numpy`. To build through Blender MCP instead, use the command at the top of [scripts/build-cast.py](scripts/build-cast.py).
 
-> Use case: stylized-concept. Create one square game HUD character portrait for a gorgeous family adventure set in mythical ancient India. A closeup from the shoulders up of a brave smiling young Indian boy warrior facing slightly to the right, warm medium brown skin, big dark brown eyes, wild glossy almost black tousled hair in a high small topknot tied with a gold cuff, a thin gold headband with a ruby red diamond centerpiece sitting on forehead, small saffron tilak, round golden earrings. He wears a vivid red scarf around the neck and a rich turquoise blue tunic, golden shoulder plates just barely visible. Expressive, kind, confident. Beautiful high-end animated feature concept art meets polished hand painted RPG game icon, bold clean contour shapes, dramatic cel shading and warm golden sunlight edge highlights. Very large head centered, hair reaches the top edge, face fills the image, view in slight three quarter profile. Flat light amber-orange background. No text, no borders, no frames, no UI, no objects in front.
-
-The standalone file includes license notices for Three.js and the Nunito and Cinzel fonts.
+The standalone file includes license notices for Three.js and the Cinzel, Khand and Hind fonts.
 
 ## Music and sound
 
@@ -109,8 +109,8 @@ Run `npm run sfx:import -- --list` to view the prompts without network access or
 
 Extract `releases/Veer-Cinematic-Originals.zip` into `.elevenlabs-cache/`, keeping its `epic/` subfolder. Use `npm run score:import` to remaster the original score MP3s. The importer aligns the overlapping ends of each loop and sets the mix level. The prologue, victory and defeat play once. The player decodes music on demand and caches two pieces. The older Python score script only writes to `dist/legacy-music/`.
 
-Seven ElevenLabs voices perform 27 English lines in the five story films, three warden duels and four power unlocks. The [script and cast](scripts/audio/dialogue.json) list each speaker, direction and selected take. The game lowers music and effects during dialogue. Veer’s mouth follows the volume of his recorded syllables even if voices are muted.
+Seven ElevenLabs voices perform 27 English lines in the five story films, three warden duels and four power unlocks. The [script and cast](scripts/audio/dialogue.json) list each speaker, direction and selected take. The game lowers music and effects during dialogue. Every speaker’s mouth follows the volume of the recorded syllables even if voices are muted.
 
-Use the same archive and run `npm run dialogue:import` with FFmpeg installed to remaster the voice tracks. The importer gives each speaker a different stereo space, then writes the clips and animation data to `src/dialogue/` and `src/dialogue.json`. The animation uses the dry voice so Veer’s mouth closes before the echo fades. The script defaults to take 1. Specify `"take": 2` to use the alternate and update the generation ID when changing takes.
+Use the same archive and run `npm run dialogue:import` with FFmpeg installed to remaster the voice tracks. The importer gives each speaker a different stereo space, then writes the clips and animation data to `src/dialogue/` and `src/dialogue.json`. The animation uses the dry voice so each mouth closes before the echo fades. The script defaults to take 1. Specify `"take": 2` to use the alternate and update the generation ID when changing takes.
 
 Run `npm run audio:library` to create the offline players at `releases/Veer-Sounds.html` and `releases/Veer-Dialogue.html`. Use `npm run test:audio` to check the voice tracks, subtitles, skips, volume control, music, footsteps, charge interruption and portal playback in Chrome. Builds and tests make no generation requests.

@@ -79,3 +79,15 @@ test('cinematic performances move the face and keep the blade below the hand and
     action.stop()
   }
 })
+
+test('every figure ships the surface data that tells metal, cloth, skin and hair apart',()=>{
+  // The packer once dropped these channels as unused, and all the armour turned to matte plastic.
+  for(const name of ['veer','imp','brute','caster','king','grahan','props']) {
+    const file=readFileSync(new URL('../src/cast/'+name+'.glb',import.meta.url)),length=file.readUInt32LE(12)
+    const gltf=JSON.parse(file.subarray(20,20+length))
+    for(const {primitives} of gltf.meshes) for(const {attributes} of primitives) {
+      assert.ok('TEXCOORD_0' in attributes&&'TEXCOORD_1' in attributes,name+' lost its materials')
+    }
+    if(name==='veer') for(const pose of ['vigil','kneel','triumph']) assert.ok(gltf.animations.some(a=>a.name===pose),pose)
+  }
+})

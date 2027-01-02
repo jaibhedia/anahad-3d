@@ -3,29 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#051b24">
-  <title>Veer • The Sun Temple</title>
+  <meta name="theme-color" content="#0e0818">
+  <title>Veer: The Sun Temple</title>
   <link rel="icon" href="./veer-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./veer-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <style>html,body{margin:0;overflow:hidden}canvas{display:block;width:100%;height:100dvh}
-    #loading{position:fixed;inset:0;z-index:100;display:grid;place-items:center;text-align:center;background:radial-gradient(ellipse at 50% 42%,#173744 0%,#081e2b 43%,#030c14 83%);color:#f8d69c;font:16px Georgia,serif}
-    #loading>div{width:min(78vw,390px)}
-    #loading svg{height:min(30dvh,44vw,212px);filter:drop-shadow(0 0 17px #f1864273)}
-    #loading .corona{transform-origin:center;animation:turn 55s linear infinite}
-    @keyframes turn{to{transform:rotate(360deg)}}
-    @media(prefers-reduced-motion:reduce){#loading .corona{animation:none}}
-    #loading strong{display:block;color:#ffe7b5;font:normal clamp(28px,8vmin,69px)/1.2 Georgia,serif;letter-spacing:.16em;text-indent:.16em}
-    #loading span,#loading small{display:block;text-transform:uppercase;letter-spacing:.24em;font-size:clamp(10px,2vmin,14px)}
-    #loading small{font:11px system-ui;letter-spacing:.17em;color:#b4d4cf}
-    #loading p{margin:2.2vh auto 0;color:#efc88e;white-space:pre-wrap;font-size:14px}
+  <style>html,body{margin:0;overflow:hidden;background:#0e0818}canvas{display:block;width:100%;height:100dvh}
+    #loading{position:fixed;inset:0;z-index:100;display:grid;place-items:center;text-align:center;background:#0e0818;color:#f4ecdd;font:500 16px/1.5 system-ui,sans-serif}
+    #loading>div{width:min(52vmin,260px)}
+    #loading svg{display:block;width:100%}
+    #loading .disc{fill:#ffb02e;animation:rise 2.4s ease-in-out infinite}
+    @keyframes rise{50%{opacity:.35}}
+    @media(prefers-reduced-motion:reduce){#loading .disc{animation:none}}
+    #loading strong{font-size:22px}
+    #loading p{margin:22px 0 0;color:#f4ecddb0;white-space:pre-wrap;font-size:14px}
     #loading p:empty{display:none}
-    #loading progress{appearance:none;display:block;width:80%;margin:min(5vh,42px) auto 14px;height:2px;border:0;background:#3c494c;accent-color:#ffce75}
-    #loading progress::-webkit-progress-bar{background:#3c494c}
-    #loading progress::-webkit-progress-value{background:#ffce75;box-shadow:0 0 10px #ffac4a}
-    #loading progress::-moz-progress-bar{background:#ffce75}
+    #loading progress{appearance:none;display:block;width:100%;margin:22px 0 0;height:3px;border:0;background:#f4ecdd26}
+    #loading progress::-webkit-progress-bar{background:#f4ecdd26}
+    #loading progress::-webkit-progress-value{background:#ffb02e}
+    #loading progress::-moz-progress-bar{background:#ffb02e}
   </style>
 </head>
 <body>
@@ -33,19 +31,8 @@
   <div id="game"></div>
   <div id="loading" role="status">
     <div>
-      <svg viewBox="0 0 180 180" fill="none" stroke="#edbc72" aria-hidden="true">
-        <defs>
-          <radialGradient id="umbra" cy=".42" r=".59"><stop offset=".67" stop-color="#061621"/><stop offset=".95" stop-color="#ffb961"/><stop offset="1" stop-color="#fff9cc"/></radialGradient>
-          <path id="petal" d="M81 46Q90 33 90 13Q90 33 99 46L90 40Z M90 32V9"/>
-          <g id="quarter"><use href="#petal"/><use href="#petal" transform="rotate(22.5 90 90)"/><use href="#petal" transform="rotate(45 90 90)"/><use href="#petal" transform="rotate(67.5 90 90)"/></g>
-        </defs>
-        <circle cx="90" cy="90" r="67" stroke-opacity=".45"/>
-        <g class="corona"><use href="#quarter"/><use href="#quarter" transform="rotate(90 90 90)"/><use href="#quarter" transform="rotate(180 90 90)"/><use href="#quarter" transform="rotate(270 90 90)"/></g>
-        <circle cx="90" cy="90" r="44"/><circle cx="90" cy="90" r="39" fill="url(#umbra)" stroke="#ffeab0"/>
-      </svg>
-      <strong>VEER</strong><span>The Sun Temple · Beta</span>
-      <progress max="9" value="0" aria-label="Loading the valley"></progress>
-      <small>Gathering the cast</small><p></p>
+      <svg viewBox="0 0 64 44" fill="currentColor" aria-hidden="true"><path d="M6 14a26 26 0 0 0 52 0 30.200 30.200 0 0 1-52 0Z"/><circle class="disc" cx="32" cy="11" r="8.500"/></svg>
+      <progress max="9" value="0" aria-label="Loading"></progress><p></p>
     </div>
   </div>
   <script type="module" src="/src/main.js"></script>
